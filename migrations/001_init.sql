@@ -1,0 +1,409 @@
+-- ============================================================
+-- 数据库迁移: 001_init.sql
+-- 舞蹈服饰跨境电商ERP - 基础数据表结构
+-- ============================================================
+-- 此文件在 PostgreSQL 容器首次启动时自动执行
+-- (docker-entrypoint-initdb.d 挂载点)
+-- ============================================================
+
+-- 扩展
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ============================================================
+-- 1. 系统管理模块
+-- ============================================================
+
+-- 1.1 公司主体
+CREATE TABLE IF NOT EXISTS companies (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(200) NOT NULL,
+    code        VARCHAR(50) NOT NULL UNIQUE,
+    legal_name  VARCHAR(300),
+    tax_id      VARCHAR(50),
+    contact_person VARCHAR(50),
+    contact_phone VARCHAR(20),
+    contact_email VARCHAR(100),
+    address     TEXT,
+    remark      TEXT,
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_companies_code ON companies(code);
+CREATE INDEX IF NOT EXISTS idx_companies_active ON companies(is_active);
+
+-- 1.2 品牌
+CREATE TABLE IF NOT EXISTS brands (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(200) NOT NULL,
+    name_en     VARCHAR(200),
+    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+    logo        TEXT,
+    description TEXT,
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_brands_company ON brands(company_id);
+
+-- 1.3 系统用户
+CREATE TABLE IF NOT EXISTS sys_users (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    username    VARCHAR(50) NOT NULL UNIQUE,
+    email       VARCHAR(100) UNIQUE,
+    phone       VARCHAR(20),
+    display_name VARCHAR(100) NOT NULL,
+    avatar      TEXT,
+    default_company_id UUID REFERENCES companies(id) ON DELETE SET NULL,
+    status      VARCHAR(20) NOT NULL DEFAULT 'active',
+    last_login_at TIMESTAMPTZ,
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.4 用户-公司关联 (多主体)
+CREATE TABLE IF NOT EXISTS user_companies (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
+    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    is_default  BOOLEAN NOT NULL DEFAULT false,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, company_id)
+);
+
+-- 1.5 角色
+CREATE TABLE IF NOT EXISTS roles (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(100) NOT NULL,
+    code        VARCHAR(50) NOT NULL UNIQUE,
+    company_id  UUID REFERENCES companies(id) ON DELETE CASCADE,
+    data_scope  VARCHAR(20) NOT NULL DEFAULT 'self',
+    description TEXT,
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.6 菜单
+CREATE TABLE IF NOT EXISTS menus (
+    id          VARCHAR(100) PRIMARY KEY,
+    parent_id   VARCHAR(100) REFERENCES menus(id) ON DELETE CASCADE,
+    name        VARCHAR(100) NOT NULL,
+    path        VARCHAR(200),
+    icon        VARCHAR(50),
+    component   VARCHAR(200),
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    type        VARCHAR(20) NOT NULL DEFAULT 'menu',
+    permission_code VARCHAR(100),
+    is_visible  BOOLEAN NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 1.7 角色-菜单关联
+CREATE TABLE IF NOT EXISTS role_menus (
+    role_id     UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    menu_id     VARCHAR(100) NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_id, menu_id)
+);
+
+-- 1.8 用户-角色关联
+CREATE TABLE IF NOT EXISTS user_roles (
+    user_id     UUID NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
+    role_id     UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, role_id)
+);
+
+-- ============================================================
+-- 2. 平台与店铺管理模块
+-- ============================================================
+
+-- 2.1 平台
+CREATE TABLE IF NOT EXISTS platforms (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(100) NOT NULL,
+    name_en         VARCHAR(100),
+    code            VARCHAR(50) NOT NULL UNIQUE,
+    icon            VARCHAR(10),
+    default_currency VARCHAR(10) NOT NULL DEFAULT 'USD',
+    region          VARCHAR(50),
+    api_base_url    TEXT,
+    config          JSONB DEFAULT '{}',
+    is_system       BOOLEAN NOT NULL DEFAULT false,
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    sort_order      INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2.2 店铺
+CREATE TABLE IF NOT EXISTS stores (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(200) NOT NULL,
+    code        VARCHAR(50) NOT NULL,
+    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+    brand_id   UUID REFERENCES brands(id) ON DELETE SET NULL,
+    platform_id UUID NOT NULL REFERENCES platforms(id) ON DELETE RESTRICT,
+    region     VARCHAR(50),
+    currency   VARCHAR(10) NOT NULL DEFAULT 'USD',
+    status     VARCHAR(20) NOT NULL DEFAULT 'active',
+    api_config  JSONB,
+    metadata   JSONB,
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(company_id, code)
+);
+CREATE INDEX IF NOT EXISTS idx_stores_company ON stores(company_id);
+CREATE INDEX IF NOT EXISTS idx_stores_platform ON stores(platform_id);
+CREATE INDEX IF NOT EXISTS idx_stores_brand ON stores(brand_id);
+
+-- ============================================================
+-- 3. 产品管理中心模块
+-- ============================================================
+
+-- 3.1 产品 (中台同步)
+CREATE TABLE IF NOT EXISTS products (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    mid_product_id  VARCHAR(100),
+    sku             VARCHAR(100) NOT NULL,
+    name            VARCHAR(500) NOT NULL,
+    name_en         VARCHAR(500),
+    category        VARCHAR(200),
+    brand_id        UUID REFERENCES brands(id) ON DELETE SET NULL,
+    cost_price      DECIMAL(12,2) NOT NULL DEFAULT 0,
+    cost_currency   VARCHAR(10) NOT NULL DEFAULT 'CNY',
+    weight          DECIMAL(10,2),
+    weight_unit     VARCHAR(10) NOT NULL DEFAULT 'g',
+    main_image      TEXT,
+    images          JSONB DEFAULT '[]',
+    attributes      JSONB DEFAULT '{}',
+    description     TEXT,
+    status          VARCHAR(20) NOT NULL DEFAULT 'active',
+    sync_status     VARCHAR(20) NOT NULL DEFAULT 'pending',
+    last_synced_at  TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(sku)
+);
+CREATE INDEX IF NOT EXISTS idx_products_mid ON products(mid_product_id);
+CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_id);
+CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
+
+-- 3.2 店铺产品关联
+CREATE TABLE IF NOT EXISTS store_products (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    store_id        UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    product_id      UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    platform_product_id VARCHAR(100),
+    listing_sku     VARCHAR(200),
+    listing_url     TEXT,
+    listing_title   VARCHAR(500),
+    listing_status  VARCHAR(20) NOT NULL DEFAULT 'draft',
+    price           DECIMAL(12,2),
+    currency        VARCHAR(10) NOT NULL DEFAULT 'USD',
+    stock           INTEGER NOT NULL DEFAULT 0,
+    metadata        JSONB,
+    last_synced_at  TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(store_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_store_products_store ON store_products(store_id);
+CREATE INDEX IF NOT EXISTS idx_store_products_product ON store_products(product_id);
+CREATE INDEX IF NOT EXISTS idx_store_products_status ON store_products(listing_status);
+
+-- 3.3 币种
+CREATE TABLE IF NOT EXISTS currencies (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code        VARCHAR(10) NOT NULL UNIQUE,
+    name        VARCHAR(50) NOT NULL,
+    name_en     VARCHAR(50),
+    symbol      VARCHAR(10),
+    is_active   BOOLEAN NOT NULL DEFAULT true,
+    sort_order  INTEGER NOT NULL DEFAULT 0,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 3.4 汇率
+CREATE TABLE IF NOT EXISTS exchange_rates (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    from_currency   VARCHAR(10) NOT NULL,
+    to_currency     VARCHAR(10) NOT NULL,
+    rate            DECIMAL(14,6) NOT NULL,
+    effective_date  DATE NOT NULL,
+    source          VARCHAR(20) NOT NULL DEFAULT 'manual',
+    remark          TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(from_currency, to_currency, effective_date)
+);
+CREATE INDEX IF NOT EXISTS idx_rates_pair ON exchange_rates(from_currency, to_currency);
+
+-- 3.5 素材
+CREATE TABLE IF NOT EXISTS materials (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(200) NOT NULL,
+    type            VARCHAR(20) NOT NULL DEFAULT 'image',
+    url             TEXT,
+    content         TEXT,
+    source          VARCHAR(20) NOT NULL DEFAULT 'local',
+    mid_material_id VARCHAR(100),
+    company_id      UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    brand_id        UUID REFERENCES brands(id) ON DELETE SET NULL,
+    product_id      UUID REFERENCES products(id) ON DELETE SET NULL,
+    is_local_override BOOLEAN NOT NULL DEFAULT false,
+    metadata        JSONB DEFAULT '{}',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_materials_company ON materials(company_id);
+CREATE INDEX IF NOT EXISTS idx_materials_product ON materials(product_id);
+
+-- 3.6 定价规则
+CREATE TABLE IF NOT EXISTS pricing_rules (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            VARCHAR(200) NOT NULL,
+    rule_type       VARCHAR(30) NOT NULL DEFAULT 'cost_plus',
+    config          JSONB NOT NULL DEFAULT '{}',
+    company_id      UUID REFERENCES companies(id) ON DELETE CASCADE,
+    brand_id        UUID REFERENCES brands(id) ON DELETE SET NULL,
+    platform_id     UUID REFERENCES platforms(id) ON DELETE SET NULL,
+    target_currency VARCHAR(10) NOT NULL DEFAULT 'USD',
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    priority        INTEGER NOT NULL DEFAULT 0,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_pricing_company ON pricing_rules(company_id);
+
+-- 3.7 价格模拟记录
+CREATE TABLE IF NOT EXISTS price_simulations (
+    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    pricing_rule_id UUID NOT NULL REFERENCES pricing_rules(id) ON DELETE CASCADE,
+    product_id      UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    store_id        UUID REFERENCES stores(id) ON DELETE SET NULL,
+    cost_price      DECIMAL(12,2) NOT NULL,
+    calculated_price DECIMAL(12,2) NOT NULL,
+    target_currency VARCHAR(10) NOT NULL,
+    breakdown       JSONB DEFAULT '{}',
+    is_applied      BOOLEAN NOT NULL DEFAULT false,
+    applied_at      TIMESTAMPTZ,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_sim_rule ON price_simulations(pricing_rule_id);
+CREATE INDEX IF NOT EXISTS idx_sim_applied ON price_simulations(is_applied);
+
+-- ============================================================
+-- 4. 更新时间戳触发器
+-- ============================================================
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 为所有有 updated_at 的表创建触发器
+DO $$
+DECLARE t TEXT;
+BEGIN
+    FOR t IN SELECT table_name FROM information_schema.columns WHERE column_name = 'updated_at' AND table_schema = 'public' LOOP
+        EXECUTE format('CREATE TRIGGER IF NOT EXISTS trg_%s_updated BEFORE UPDATE ON %s FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();', t, t);
+    END LOOP;
+END;
+$$;
+
+-- ============================================================
+-- 5. 基础数据初始化
+-- ============================================================
+
+-- 默认公司
+INSERT INTO companies (id, name, code, legal_name, contact_person, contact_phone, is_active)
+VALUES ('c-default', '舞蹈服饰国际贸易有限公司', 'DF', '舞蹈服饰国际贸易有限公司', '管理员', '13800000000', true)
+ON CONFLICT (code) DO NOTHING;
+
+-- 默认品牌
+INSERT INTO brands (id, name, name_en, company_id, is_active)
+VALUES ('b-default', '舞韵 DanceWear', 'DanceWear', 'c-default', true)
+ON CONFLICT DO NOTHING;
+
+-- 超管角色
+INSERT INTO roles (id, name, code, company_id, data_scope, description, is_active)
+VALUES ('r-admin', '超级管理员', 'super_admin', NULL, 'all', '系统超级管理员', true)
+ON CONFLICT (code) DO NOTHING;
+
+-- 默认用户
+INSERT INTO sys_users (id, username, email, display_name, default_company_id, is_active)
+VALUES ('u-admin', 'admin', 'admin@example.com', '超级管理员', 'c-default', true)
+ON CONFLICT (username) DO NOTHING;
+
+INSERT INTO user_companies (user_id, company_id, is_default)
+VALUES ('u-admin', 'c-default', true)
+ON CONFLICT DO NOTHING;
+
+INSERT INTO user_roles (user_id, role_id)
+VALUES ('u-admin', 'r-admin')
+ON CONFLICT DO NOTHING;
+
+-- 7 个预置平台
+INSERT INTO platforms (name, name_en, code, icon, default_currency, region, is_system, sort_order) VALUES
+('Amazon', 'Amazon', 'amazon', '📦', 'USD', 'Global', true, 1),
+('eBay', 'eBay', 'ebay', '🏷️', 'USD', 'Global', true, 2),
+('Shopify', 'Shopify', 'shopify', '🛒', 'USD', 'Global', true, 3),
+('AliExpress', 'AliExpress', 'aliexpress', '🌐', 'USD', 'Global', true, 4),
+('Shopee', 'Shopee', 'shopee', '🦐', 'USD', 'SEA', true, 5),
+('Lazada', 'Lazada', 'lazada', '🔥', 'USD', 'SEA', true, 6),
+('TikTok Shop', 'TikTok Shop', 'tiktok_shop', '🎵', 'USD', 'Global', true, 7)
+ON CONFLICT (code) DO NOTHING;
+
+-- 默认币种
+INSERT INTO currencies (code, name, name_en, symbol, is_active, sort_order) VALUES
+('CNY', '人民币', 'Chinese Yuan', '¥', true, 1),
+('USD', '美元', 'US Dollar', '$', true, 2),
+('EUR', '欧元', 'Euro', '€', true, 3),
+('GBP', '英镑', 'British Pound', '£', true, 4),
+('JPY', '日元', 'Japanese Yen', '¥', true, 5),
+('KRW', '韩元', 'Korean Won', '₩', true, 6),
+('SGD', '新加坡元', 'Singapore Dollar', 'S$', true, 7),
+('HKD', '港币', 'Hong Kong Dollar', 'HK$', true, 8),
+('THB', '泰铢', 'Thai Baht', '฿', true, 9),
+('MYR', '马来西亚林吉特', 'Malaysian Ringgit', 'RM', true, 10)
+ON CONFLICT (code) DO NOTHING;
+
+-- 默认汇率
+INSERT INTO exchange_rates (from_currency, to_currency, rate, effective_date, source, remark) VALUES
+('CNY', 'USD', 0.139000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'EUR', 0.128000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'GBP', 0.109000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'JPY', 20.850000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'SGD', 0.188000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'HKD', 1.082000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'THB', 5.030000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'MYR', 0.655000, CURRENT_DATE, 'manual', '初始汇率'),
+('CNY', 'KRW', 192.500000, CURRENT_DATE, 'manual', '初始汇率')
+ON CONFLICT DO NOTHING;
+
+-- 默认菜单
+INSERT INTO menus (id, parent_id, name, path, icon, component, sort_order, type, permission_code, is_visible) VALUES
+('m-dashboard', NULL, '工作台', '/dashboard', 'LayoutDashboard', 'dashboard', 1, 'menu', NULL, true),
+('m-system', NULL, '系统管理', '/system', 'Settings', 'system', 2, 'menu', NULL, true),
+('m-system-company', 'm-system', '公司主体', '/system/companies', 'Building2', 'system/companies', 1, 'menu', 'system:company:list', true),
+('m-system-brand', 'm-system', '品牌管理', '/system/brands', 'Tag', 'system/brands', 2, 'menu', 'system:brand:list', true),
+('m-system-user', 'm-system', '用户管理', '/system/users', 'Users', 'system/users', 3, 'menu', 'system:user:list', true),
+('m-system-role', 'm-system', '角色权限', '/system/roles', 'Shield', 'system/roles', 4, 'menu', 'system:role:list', true),
+('m-platform', NULL, '平台店铺', '/platform', 'Store', 'platform', 3, 'menu', NULL, true),
+('m-platform-platforms', 'm-platform', '平台管理', '/platform/platforms', 'Globe', 'platform/platforms', 1, 'menu', 'platform:list', true),
+('m-platform-stores', 'm-platform', '店铺管理', '/platform/stores', 'Store', 'platform/stores', 2, 'menu', 'store:list', true),
+('m-product', NULL, '产品中心', '/products', 'Package', 'products', 4, 'menu', NULL, true),
+('m-product-list', 'm-product', '产品管理', '/products/list', 'Package', 'products/list', 1, 'menu', 'product:list', true),
+('m-product-store', 'm-product', '店铺产品', '/products/store-products', 'Link2', 'products/store-products', 2, 'menu', 'store_product:list', true),
+('m-product-currency', 'm-product', '币种汇率', '/products/currencies', 'DollarSign', 'products/currencies', 3, 'menu', 'currency:list', true),
+('m-product-material', 'm-product', '素材管理', '/products/materials', 'Image', 'products/materials', 4, 'menu', 'material:list', true),
+('m-product-pricing', 'm-product', '定价引擎', '/products/pricing', 'Calculator', 'products/pricing', 5, 'menu', 'pricing:list', true)
+ON CONFLICT (id) DO NOTHING;
+
+-- 完毕

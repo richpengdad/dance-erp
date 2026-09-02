@@ -1,0 +1,90 @@
+# ============================================================
+# docker-compose.yml - 舞蹈服饰跨境电商ERP 完整部署编排
+# ============================================================
+# 使用方式:
+#   开发: docker compose up -d
+#   生产: docker compose -f docker-compose.yml up -d
+# ============================================================
+
+services:
+  # ---- 前端应用 ----
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dance-erp-app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-5000}:5000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_TELEMETRY_DISABLED=1
+      # Supabase 配置 (生产环境请通过 .env 注入)
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      # 中台 API
+      - MID_PLATFORM_API_URL=${MID_PLATFORM_API_URL:-}
+      - MID_PLATFORM_API_TOKEN=${MID_PLATFORM_API_TOKEN:-}
+      # Redis 配置
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - erp-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:5000/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # ---- Redis 缓存 ----
+  redis:
+    image: redis:7-alpine
+    container_name: dance-erp-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - erp-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- PostgreSQL 数据库 (本地部署模式, 若使用 Supabase 云端可注释掉) ----
+  postgres:
+    image: postgres:16-alpine
+    container_name: dance-erp-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_DB=${DB_NAME:-dance_erp}
+      - POSTGRES_USER=${DB_USER:-erp_admin}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-ChangeThisInProduction}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d
+    networks:
+      - erp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-erp_admin} -d ${DB_NAME:-dance_erp}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  redis-data:
+    driver: local
+  postgres-data:
+    driver: local
+
+networks:
+  erp-network:
+    driver: bridge

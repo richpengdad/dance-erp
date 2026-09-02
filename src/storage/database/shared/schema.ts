@@ -1,0 +1,328 @@
+import { pgTable, serial, timestamp, varchar, boolean, integer, text, jsonb, numeric, index, pgEnum, unique } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+
+// ==================== System Management ====================
+
+// 公司主体
+export const companies = pgTable("companies", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 200 }).notNull(),
+  code: varchar("code", { length: 50 }).notNull().unique(),
+  legal_name: varchar("legal_name", { length: 255 }),
+  tax_id: varchar("tax_id", { length: 50 }),
+  address: varchar("address", { length: 500 }),
+  contact_person: varchar("contact_person", { length: 100 }),
+  contact_phone: varchar("contact_phone", { length: 50 }),
+  is_active: boolean("is_active").default(true).notNull(),
+  remark: text("remark"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("companies_code_idx").on(table.code),
+  index("companies_is_active_idx").on(table.is_active),
+]);
+
+// 品牌
+export const brands = pgTable("brands", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 200 }).notNull(),
+  name_en: varchar("name_en", { length: 200 }),
+  logo: varchar("logo", { length: 500 }),
+  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  description: text("description"),
+  is_active: boolean("is_active").default(true).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("brands_company_id_idx").on(table.company_id),
+  index("brands_is_active_idx").on(table.is_active),
+]);
+
+// 系统用户
+export const sysUsers = pgTable("sys_users", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  username: varchar("username", { length: 100 }).notNull().unique(),
+  email: varchar("email", { length: 255 }),
+  phone: varchar("phone", { length: 50 }),
+  display_name: varchar("display_name", { length: 100 }).notNull(),
+  password_hash: varchar("password_hash", { length: 255 }),
+  default_company_id: varchar("default_company_id", { length: 36 }).references(() => companies.id),
+  is_active: boolean("is_active").default(true).notNull(),
+  last_login_at: timestamp("last_login_at", { withTimezone: true }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("sys_users_username_idx").on(table.username),
+  index("sys_users_default_company_idx").on(table.default_company_id),
+  index("sys_users_is_active_idx").on(table.is_active),
+]);
+
+// 用户-公司关联表
+export const userCompanies = pgTable("user_companies", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  user_id: varchar("user_id", { length: 36 }).notNull().references(() => sysUsers.id, { onDelete: "cascade" }),
+  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  is_default: boolean("is_default").default(false).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("user_companies_user_company_uk").on(table.user_id, table.company_id),
+  index("user_companies_user_id_idx").on(table.user_id),
+  index("user_companies_company_id_idx").on(table.company_id),
+]);
+
+// 角色
+export const roles = pgTable("roles", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 100 }).notNull(),
+  code: varchar("code", { length: 50 }).notNull().unique(),
+  company_id: varchar("company_id", { length: 36 }).references(() => companies.id, { onDelete: "cascade" }),
+  data_scope: varchar("data_scope", { length: 20 }).default("self").notNull(), // self | company | all
+  description: text("description"),
+  is_active: boolean("is_active").default(true).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("roles_code_idx").on(table.code),
+  index("roles_company_id_idx").on(table.company_id),
+]);
+
+// 菜单/权限
+export const menus = pgTable("menus", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  parent_id: varchar("parent_id", { length: 36 }),
+  name: varchar("name", { length: 100 }).notNull(),
+  path: varchar("path", { length: 200 }),
+  icon: varchar("icon", { length: 100 }),
+  component: varchar("component", { length: 200 }),
+  sort_order: integer("sort_order").default(0).notNull(),
+  type: varchar("type", { length: 20 }).default("menu").notNull(), // menu | button | data
+  permission_code: varchar("permission_code", { length: 100 }),
+  is_visible: boolean("is_visible").default(true).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("menus_parent_id_idx").on(table.parent_id),
+  index("menus_type_idx").on(table.type),
+  index("menus_permission_code_idx").on(table.permission_code),
+]);
+
+// 角色-菜单关联
+export const roleMenus = pgTable("role_menus", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  role_id: varchar("role_id", { length: 36 }).notNull().references(() => roles.id, { onDelete: "cascade" }),
+  menu_id: varchar("menu_id", { length: 36 }).notNull().references(() => menus.id, { onDelete: "cascade" }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("role_menus_role_menu_uk").on(table.role_id, table.menu_id),
+  index("role_menus_role_id_idx").on(table.role_id),
+  index("role_menus_menu_id_idx").on(table.menu_id),
+]);
+
+// 用户-角色关联
+export const userRoles = pgTable("user_roles", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  user_id: varchar("user_id", { length: 36 }).notNull().references(() => sysUsers.id, { onDelete: "cascade" }),
+  role_id: varchar("role_id", { length: 36 }).notNull().references(() => roles.id, { onDelete: "cascade" }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("user_roles_user_role_uk").on(table.user_id, table.role_id),
+  index("user_roles_user_id_idx").on(table.user_id),
+  index("user_roles_role_id_idx").on(table.role_id),
+]);
+
+// ==================== Platform & Store ====================
+
+// 平台
+export const platforms = pgTable("platforms", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 100 }).notNull(),
+  name_en: varchar("name_en", { length: 100 }),
+  code: varchar("code", { length: 50 }).notNull().unique(),
+  icon: varchar("icon", { length: 50 }),
+  api_base_url: varchar("api_base_url", { length: 500 }),
+  default_currency: varchar("default_currency", { length: 10 }).default("USD"),
+  region: varchar("region", { length: 50 }),
+  is_system: boolean("is_system").default(false).notNull(), // system preset or custom
+  is_active: boolean("is_active").default(true).notNull(),
+  sort_order: integer("sort_order").default(0).notNull(),
+  config: jsonb("config"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("platforms_code_idx").on(table.code),
+  index("platforms_is_active_idx").on(table.is_active),
+]);
+
+// 店铺
+export const stores = pgTable("stores", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 200 }).notNull(),
+  store_code: varchar("store_code", { length: 100 }).notNull(),
+  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
+  platform_id: varchar("platform_id", { length: 36 }).notNull().references(() => platforms.id, { onDelete: "restrict" }),
+  seller_id: varchar("seller_id", { length: 100 }),
+  region: varchar("region", { length: 50 }),
+  currency: varchar("currency", { length: 10 }).default("USD").notNull(),
+  status: varchar("status", { length: 20 }).default("active").notNull(), // active | inactive | suspended
+  config: jsonb("config"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("stores_code_company_uk").on(table.store_code, table.company_id),
+  index("stores_company_id_idx").on(table.company_id),
+  index("stores_brand_id_idx").on(table.brand_id),
+  index("stores_platform_id_idx").on(table.platform_id),
+  index("stores_status_idx").on(table.status),
+]);
+
+// ==================== Product Center ====================
+
+// 产品
+export const products = pgTable("products", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  sku: varchar("sku", { length: 100 }).notNull(),
+  name: varchar("name", { length: 300 }).notNull(),
+  name_en: varchar("name_en", { length: 300 }),
+  category: varchar("category", { length: 100 }),
+  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
+  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  description: text("description"),
+  images: jsonb("images"),
+  attributes: jsonb("attributes"),
+  cost_price: numeric("cost_price", { precision: 12, scale: 2 }),
+  cost_currency: varchar("cost_currency", { length: 10 }).default("CNY").notNull(),
+  status: varchar("status", { length: 20 }).default("draft").notNull(), // draft | active | inactive
+  mid_platform_id: varchar("mid_platform_id", { length: 100 }),
+  sync_at: timestamp("sync_at", { withTimezone: true }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("products_sku_company_uk").on(table.sku, table.company_id),
+  index("products_company_id_idx").on(table.company_id),
+  index("products_brand_id_idx").on(table.brand_id),
+  index("products_status_idx").on(table.status),
+  index("products_category_idx").on(table.category),
+]);
+
+// 店铺产品关联
+export const storeProducts = pgTable("store_products", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  store_id: varchar("store_id", { length: 36 }).notNull().references(() => stores.id, { onDelete: "cascade" }),
+  product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
+  platform_product_id: varchar("platform_product_id", { length: 200 }),
+  listing_title: varchar("listing_title", { length: 500 }),
+  listing_url: varchar("listing_url", { length: 1000 }),
+  price: numeric("price", { precision: 12, scale: 2 }),
+  compare_at_price: numeric("compare_at_price", { precision: 12, scale: 2 }),
+  currency: varchar("currency", { length: 10 }).default("USD").notNull(),
+  stock_qty: integer("stock_qty").default(0),
+  status: varchar("status", { length: 20 }).default("pending").notNull(), // pending | listed | unlisted | error
+  last_sync_at: timestamp("last_sync_at", { withTimezone: true }),
+  sync_error: text("sync_error"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("store_products_store_product_uk").on(table.store_id, table.product_id),
+  index("store_products_store_id_idx").on(table.store_id),
+  index("store_products_product_id_idx").on(table.product_id),
+  index("store_products_status_idx").on(table.status),
+]);
+
+// 币种
+export const currencies = pgTable("currencies", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  code: varchar("code", { length: 10 }).notNull().unique(),
+  name: varchar("name", { length: 50 }).notNull(),
+  name_en: varchar("name_en", { length: 50 }),
+  symbol: varchar("symbol", { length: 10 }),
+  is_active: boolean("is_active").default(true).notNull(),
+  sort_order: integer("sort_order").default(0).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("currencies_code_idx").on(table.code),
+]);
+
+// 汇率
+export const exchangeRates = pgTable("exchange_rates", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  from_currency: varchar("from_currency", { length: 10 }).notNull(),
+  to_currency: varchar("to_currency", { length: 10 }).notNull(),
+  rate: numeric("rate", { precision: 18, scale: 6 }).notNull(),
+  effective_date: timestamp("effective_date", { withTimezone: true }).notNull(),
+  source: varchar("source", { length: 20 }).default("manual").notNull(), // manual | import | api
+  remark: text("remark"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("exchange_rates_from_to_idx").on(table.from_currency, table.to_currency),
+  index("exchange_rates_effective_date_idx").on(table.effective_date),
+]);
+
+// 素材
+export const materials = pgTable("materials", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 200 }).notNull(),
+  type: varchar("type", { length: 20 }).default("image").notNull(), // image | video | text
+  url: varchar("url", { length: 1000 }),
+  content: text("content"),
+  source: varchar("source", { length: 20 }).default("local").notNull(), // mid_platform | local
+  mid_platform_id: varchar("mid_platform_id", { length: 100 }),
+  product_id: varchar("product_id", { length: 36 }).references(() => products.id, { onDelete: "set null" }),
+  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
+  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  metadata: jsonb("metadata"),
+  is_local_override: boolean("is_local_override").default(false).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("materials_company_id_idx").on(table.company_id),
+  index("materials_brand_id_idx").on(table.brand_id),
+  index("materials_product_id_idx").on(table.product_id),
+  index("materials_type_idx").on(table.type),
+]);
+
+// 定价规则
+export const pricingRules = pgTable("pricing_rules", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 200 }).notNull(),
+  rule_type: varchar("rule_type", { length: 30 }).notNull(), // cost_plus | fixed_margin | tiered | competitor
+  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
+  platform_id: varchar("platform_id", { length: 36 }).references(() => platforms.id, { onDelete: "set null" }),
+  target_currency: varchar("target_currency", { length: 10 }).default("USD").notNull(),
+  config: jsonb("config").notNull(),
+  is_active: boolean("is_active").default(true).notNull(),
+  priority: integer("priority").default(0).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("pricing_rules_company_id_idx").on(table.company_id),
+  index("pricing_rules_brand_id_idx").on(table.brand_id),
+  index("pricing_rules_platform_id_idx").on(table.platform_id),
+  index("pricing_rules_rule_type_idx").on(table.rule_type),
+]);
+
+// 定价模拟记录
+export const priceSimulations = pgTable("price_simulations", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  pricing_rule_id: varchar("pricing_rule_id", { length: 36 }).notNull().references(() => pricingRules.id, { onDelete: "cascade" }),
+  product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
+  store_id: varchar("store_id", { length: 36 }).references(() => stores.id, { onDelete: "set null" }),
+  cost_price: numeric("cost_price", { precision: 12, scale: 2 }).notNull(),
+  cost_currency: varchar("cost_currency", { length: 10 }).notNull(),
+  calculated_price: numeric("calculated_price", { precision: 12, scale: 2 }).notNull(),
+  target_currency: varchar("target_currency", { length: 10 }).notNull(),
+  exchange_rate: numeric("exchange_rate", { precision: 18, scale: 6 }),
+  breakdown: jsonb("breakdown"),
+  is_applied: boolean("is_applied").default(false).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("price_simulations_rule_id_idx").on(table.pricing_rule_id),
+  index("price_simulations_product_id_idx").on(table.product_id),
+]);
+
+// 系统表 - 必须保留
+export const healthCheck = pgTable("health_check", {
+  id: serial().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
+});

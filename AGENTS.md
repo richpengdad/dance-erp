@@ -1,4 +1,8 @@
-# 项目上下文
+# 舞蹈服饰跨境电商ERP - 项目上下文
+
+## 项目概览
+
+面向舞蹈服饰类目的跨境电商 ERP 管理系统（第一期），包含系统管理、平台店铺管理、产品中心三大核心模块，以及完整部署交付能力。
 
 ### 版本技术栈
 
@@ -7,59 +11,117 @@
 - **Language**: TypeScript 5
 - **UI 组件**: shadcn/ui (基于 Radix UI)
 - **Styling**: Tailwind CSS 4
+- **数据库**: Supabase (PostgreSQL)
+- **缓存**: Redis (生产环境)
 
 ## 目录结构
 
 ```
-├── public/                 # 静态资源
-├── scripts/                # 构建与启动脚本
-│   ├── build.sh            # 构建脚本
-│   ├── dev.sh              # 开发环境启动脚本
-│   ├── prepare.sh          # 预处理脚本
-│   └── start.sh            # 生产环境启动脚本
+├── Dockerfile              # 多阶段 Docker 构建
+├── docker-compose.yml      # 应用+数据库+缓存编排
+├── migrations/
+│   └── 001_init.sql        # 数据库迁移与基础数据
+├── scripts/
+│   ├── install.sh           # 一键部署
+│   ├── backup.sh            # 数据备份
+│   └── update.sh            # 版本更新
+├── .env.example            # 环境变量模板
 ├── src/
-│   ├── app/                # 页面路由与布局
-│   ├── components/ui/      # Shadcn UI 组件库
-│   ├── hooks/              # 自定义 Hooks
-│   ├── lib/                # 工具库
-│   │   └── utils.ts        # 通用工具函数 (cn)
-│   └── server.ts           # 自定义服务端入口
-├── next.config.ts          # Next.js 配置
-├── package.json            # 项目依赖管理
-└── tsconfig.json           # TypeScript 配置
+│   ├── app/
+│   │   ├── (app)/           # 应用页面（带 Sidebar 布局）
+│   │   │   ├── dashboard/   # 工作台
+│   │   │   ├── system/      # 系统管理（公司/品牌/用户/角色）
+│   │   │   ├── platform/    # 平台店铺管理
+│   │   │   └── products/    # 产品中心
+│   │   └── api/             # API 路由
+│   │       ├── companies/   # 公司主体 CRUD
+│   │       ├── brands/      # 品牌 CRUD
+│   │       ├── users/       # 用户 CRUD
+│   │       ├── roles/       # 角色 CRUD
+│   │       ├── menus/       # 菜单树
+│   │       ├── platforms/   # 平台 CRUD
+│   │       ├── stores/      # 店铺 CRUD
+│   │       ├── products/    # 产品 + 同步
+│   │       ├── store-products/  # 店铺产品 + 批量
+│   │       ├── currencies/  # 币种 CRUD
+│   │       ├── exchange-rates/ # 汇率 CRUD + 导入
+│   │       ├── materials/   # 素材 CRUD
+│   │       └── pricing-rules/ # 定价规则 + 模拟 + 应用
+│   ├── components/
+│   │   ├── ui/              # shadcn/ui 组件
+│   │   └── layout/          # 布局组件 (AppLayout/AppSidebar/DataTable)
+│   ├── hooks/
+│   │   └── use-api.ts       # 数据请求 Hook
+│   ├── lib/
+│   │   ├── types.ts         # 全局类型定义
+│   │   ├── api.ts           # API 响应工具
+│   │   └── utils.ts         # 通用工具
+│   └── storage/
+│       └── database/
+│           ├── shared/schema.ts      # 数据库 Schema
+│           └── supabase-client.ts    # Supabase 客户端
+├── next.config.ts
+├── package.json
+└── tsconfig.json
 ```
 
-- 项目文件（如 app 目录、pages 目录、components 等）默认初始化到 `src/` 目录下。
+## 核心数据模型
+
+| 表名 | 说明 | 关键关联 |
+|------|------|---------|
+| companies | 公司主体 | brands, stores, pricing_rules |
+| brands | 品牌 | companies (多对一) |
+| sys_users | 用户 | user_companies (多对多公司) |
+| user_companies | 用户-公司关联 | is_default 标记默认公司 |
+| roles | 角色 | company_id (数据隔离) |
+| role_menus | 角色-菜单 | RBAC 菜单权限 |
+| user_roles | 用户-角色 | RBAC 用户权限 |
+| platforms | 平台 | 预置 7 个跨境电商平台 |
+| stores | 店铺 | company + brand + platform |
+| products | 产品 | 中台同步, brand 关联 |
+| store_products | 店铺产品 | store + product, 批量铺货/改价 |
+| currencies | 币种 | 预置 10 种常见货币 |
+| exchange_rates | 汇率 | from/to currency, 自动换算 |
+| materials | 素材 | 中台同步 + 本地覆盖 |
+| pricing_rules | 定价规则 | 4种类型: cost_plus/fixed_margin/tiered/competitor |
+| price_simulations | 价格模拟 | 模拟结果 + 批量应用 |
 
 ## 包管理规范
 
-**仅允许使用 pnpm** 作为包管理器，**严禁使用 npm 或 yarn**。
-**常用命令**：
+**仅允许使用 pnpm**，**严禁使用 npm 或 yarn**。
 - 安装依赖：`pnpm add <package>`
-- 安装开发依赖：`pnpm add -D <package>`
 - 安装所有依赖：`pnpm install`
-- 移除依赖：`pnpm remove <package>`
 
 ## 开发规范
 
 ### 编码规范
+- TypeScript `strict` 模式，禁止隐式 `any` 和 `as any`
+- 函数参数、返回值、事件对象必须有明确类型
+- 前端组件统一 `'use client'` 指令
+- API 路由统一使用 `getSupabaseClient()` 获取数据库客户端
+- 所有 API 响应使用 `successResponse` / `errorResponse` 工具函数
 
-- 默认按 TypeScript `strict` 心智写代码；优先复用当前作用域已声明的变量、函数、类型和导入，禁止引用未声明标识符或拼错变量名。
-- 禁止隐式 `any` 和 `as any`；函数参数、返回值、解构项、事件对象、`catch` 错误在使用前应有明确类型或先完成类型收窄，并清理未使用的变量和导入。
+### API 路由规范
+- 列表接口: `GET /api/{resource}` - 支持 search/page/pageSize/筛选
+- 详情接口: `GET /api/{resource}/[id]`
+- 创建接口: `POST /api/{resource}`
+- 更新接口: `PUT /api/{resource}/[id]`
+- 删除接口: `DELETE /api/{resource}/[id]`
 
-### next.config 配置规范
+### Supabase 使用规范
+- 使用 `getSupabaseClient()` 获取 service_role_key 客户端
+- 检查 `{ data, error }` 返回，error 时抛出
+- 表名/字段名使用 snake_case
+- RLS 已启用但使用 service_role_key 绕过
 
-- 配置的路径不要写死绝对路径，必须使用 path.resolve(__dirname, ...)、import.meta.dirname 或 process.cwd() 动态拼接。
+### 部署规范
+- Docker 多阶段构建: deps -> builder -> runner
+- docker-compose 编排: app + redis + postgres
+- 部署脚本: `scripts/install.sh` (一键部署), `scripts/backup.sh` (备份), `scripts/update.sh` (更新)
+- 数据库迁移: `migrations/001_init.sql` (首次启动自动执行)
 
-### Hydration 问题防范
+## UI 设计与组件规范
 
-1. 严禁在 JSX 渲染逻辑中直接使用 typeof window、Date.now()、Math.random() 等动态数据。**必须使用 'use client' 并配合 useEffect + useState 确保动态内容仅在客户端挂载后渲染**；同时严禁非法 HTML 嵌套（如 <p> 嵌套 <div>）。
-2. **禁止使用 head 标签**，优先使用 metadata，详见文档：https://nextjs.org/docs/app/api-reference/functions/generate-metadata
-   1. 三方 CSS、字体等资源可在 `globals.css` 中顶部通过 `@import` 引入或使用 next/font
-   2. preload, preconnect, dns-prefetch 通过 ReactDOM 的 preload、preconnect、dns-prefetch 方法引入
-   3. json-ld 可阅读 https://nextjs.org/docs/app/guides/json-ld
-
-## UI 设计与组件规范 (UI & Styling Standards)
-
-- 模板默认预装核心组件库 `shadcn/ui`，位于`src/components/ui/`目录下
-- Next.js 项目**必须默认**采用 shadcn/ui 组件、风格和规范，**除非用户指定用其他的组件和规范。**
+- shadcn/ui 组件位于 `src/components/ui/`
+- 自定义布局组件: `src/components/layout/` (AppLayout, AppSidebar, DataTable)
+- 数据表格组件 `DataTable` 封装了搜索/筛选/分页/状态徽章
