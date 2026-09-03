@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS stores (
     brand_id   VARCHAR(36),
     platform_id VARCHAR(36) NOT NULL,
     seller_id   VARCHAR(100),
+    operator_ids VARCHAR(500),
     region     VARCHAR(50),
     currency   VARCHAR(10) NOT NULL DEFAULT 'USD',
     status     VARCHAR(20) NOT NULL DEFAULT 'active',
