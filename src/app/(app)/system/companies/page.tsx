@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Building2 } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Plus, Pencil, Trash2, Building2, Upload, FileText, X, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,14 +18,12 @@ interface FormState {
   code: string;
   legal_name: string;
   tax_id: string;
-  address: string;
-  contact_person: string;
-  contact_phone: string;
+  business_license: string;
   is_active: boolean;
   remark: string;
 }
 
-const emptyForm: FormState = { name: '', code: '', legal_name: '', tax_id: '', address: '', contact_person: '', contact_phone: '', is_active: true, remark: '' };
+const emptyForm: FormState = { name: '', code: '', legal_name: '', tax_id: '', business_license: '', is_active: true, remark: '' };
 
 export default function CompaniesPage() {
   const [search, setSearch] = useState('');
@@ -35,16 +33,65 @@ export default function CompaniesPage() {
   const [form, setForm] = useState<FormState>(emptyForm);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [licenseUrl, setLicenseUrl] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data, total, loading, page, setPage, refresh } = useApiList<Company>('/api/companies', {
     search, status: statusFilter,
   });
 
-  const openCreate = () => { setEditing(null); setForm(emptyForm); setDialogOpen(true); };
-  const openEdit = (c: Company) => {
-    setEditing(c);
-    setForm({ name: c.name, code: c.code, legal_name: c.legal_name || '', tax_id: c.tax_id || '', address: c.address || '', contact_person: c.contact_person || '', contact_phone: c.contact_phone || '', is_active: c.is_active, remark: c.remark || '' });
+  const openCreate = () => {
+    setEditing(null);
+    setForm(emptyForm);
+    setLicenseUrl(null);
     setDialogOpen(true);
+  };
+
+  const openEdit = async (c: Company) => {
+    setEditing(c);
+    setForm({
+      name: c.name, code: c.code, legal_name: c.legal_name || '', tax_id: c.tax_id || '',
+      business_license: c.business_license || '', is_active: c.is_active, remark: c.remark || '',
+    });
+    setLicenseUrl(c.business_license_url || null);
+    // Fetch detail to get presigned URL
+    if (c.business_license) {
+      const res = await apiCall<Company>(`/api/companies/${c.id}`, 'GET');
+      if (res.success && res.data?.business_license_url) {
+        setLicenseUrl(res.data.business_license_url);
+      }
+    }
+    setDialogOpen(true);
+  };
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.success) {
+        setForm({ ...form, business_license: data.data.key });
+        setLicenseUrl(data.data.url);
+      } else {
+        alert(data.error || '上传失败');
+      }
+    } catch {
+      alert('上传失败，请重试');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const removeLicense = () => {
+    setForm({ ...form, business_license: '' });
+    setLicenseUrl(null);
   };
 
   const handleSave = async () => {
@@ -94,15 +141,24 @@ export default function CompaniesPage() {
         total={total}
         onPageChange={setPage}
         columns={<>
-          <Th>编码</Th><Th>公司名称</Th><Th>法定代表人/联系人</Th><Th>联系电话</Th><Th>状态</Th><Th>创建时间</Th><Th className="text-right">操作</Th>
+          <Th>编码</Th><Th>公司名称</Th><Th>法定代表人</Th><Th>营业执照</Th><Th>状态</Th><Th>创建时间</Th><Th className="text-right">操作</Th>
         </>}
       >
         {data.map((c) => (
           <tr key={c.id} className="border-b border-border hover:bg-muted/30 transition-colors">
             <Td className="font-mono text-xs">{c.code}</Td>
             <Td className="font-medium"><Building2 className="inline mr-1.5 h-3.5 w-3.5 text-muted-foreground" />{c.name}</Td>
-            <Td>{c.contact_person || c.legal_name || '-'}</Td>
-            <Td>{c.contact_phone || '-'}</Td>
+            <Td>{c.legal_name || '-'}</Td>
+            <Td>
+              {c.business_license ? (
+                <span className="inline-flex items-center gap-1 text-primary">
+                  <FileText className="h-3.5 w-3.5" />
+                  <span className="text-xs">已上传</span>
+                </span>
+              ) : (
+                <span className="text-muted-foreground text-xs">-</span>
+              )}
+            </Td>
             <Td><StatusBadge active={c.is_active} /></Td>
             <Td className="text-muted-foreground">{new Date(c.created_at).toLocaleDateString('zh-CN')}</Td>
             <Td className="text-right">
@@ -141,17 +197,32 @@ export default function CompaniesPage() {
               <Label>税号</Label>
               <Input value={form.tax_id} onChange={(e) => setForm({ ...form, tax_id: e.target.value })} />
             </div>
-            <div className="space-y-1.5">
-              <Label>联系人</Label>
-              <Input value={form.contact_person} onChange={(e) => setForm({ ...form, contact_person: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>联系电话</Label>
-              <Input value={form.contact_phone} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} />
-            </div>
             <div className="col-span-2 space-y-1.5">
-              <Label>地址</Label>
-              <Input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+              <Label>营业执照</Label>
+              {form.business_license ? (
+                <div className="flex items-center gap-2 rounded-lg border border-input bg-muted/30 px-3 py-2">
+                  <FileText className="h-4 w-4 text-primary" />
+                  <span className="flex-1 text-sm truncate">营业执照附件已上传</span>
+                  {licenseUrl && (
+                    <a href={licenseUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-primary hover:underline">预览</a>
+                  )}
+                  <Button type="button" variant="ghost" size="sm" onClick={removeLicense} className="h-6 w-6 p-0 text-destructive">
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              ) : (
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-input bg-muted/20 px-3 py-6 text-sm text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+                >
+                  {uploading ? (
+                    <><Loader2 className="h-4 w-4 animate-spin" /> 上传中...</>
+                  ) : (
+                    <><Upload className="h-4 w-4" /> 点击上传营业执照（JPG/PNG/PDF，最大10MB）</>
+                  )}
+                </div>
+              )}
+              <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={handleUpload} className="hidden" />
             </div>
             <div className="col-span-2 space-y-1.5">
               <Label>备注</Label>

@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '@/storage/database/supabase-client';
+import { getPresignedUrl } from '@/lib/storage';
 import { ok, fail } from '@/lib/api';
 import type { Company } from '@/lib/types';
 
@@ -11,7 +12,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (error) throw new Error(error.message);
     if (!data) return fail('公司不存在', 404);
 
-    return ok(data as Company);
+    const company = data as Company;
+    // Generate presigned URL for business license if exists
+    if (company.business_license) {
+      company.business_license_url = await getPresignedUrl(company.business_license);
+    }
+
+    return ok(company);
   } catch (e) {
     return fail((e as Error).message, 500);
   }
@@ -28,9 +35,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.code !== undefined) updateData.code = body.code;
     if (body.legal_name !== undefined) updateData.legal_name = body.legal_name;
     if (body.tax_id !== undefined) updateData.tax_id = body.tax_id;
-    if (body.address !== undefined) updateData.address = body.address;
-    if (body.contact_person !== undefined) updateData.contact_person = body.contact_person;
-    if (body.contact_phone !== undefined) updateData.contact_phone = body.contact_phone;
+    if (body.business_license !== undefined) updateData.business_license = body.business_license;
     if (body.is_active !== undefined) updateData.is_active = body.is_active;
     if (body.remark !== undefined) updateData.remark = body.remark;
 

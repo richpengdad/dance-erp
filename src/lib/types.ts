@@ -6,9 +6,8 @@ export interface Company {
   code: string;
   legal_name: string | null;
   tax_id: string | null;
-  address: string | null;
-  contact_person: string | null;
-  contact_phone: string | null;
+  business_license: string | null;
+  business_license_url?: string | null;
   is_active: boolean;
   remark: string | null;
   created_at: string;

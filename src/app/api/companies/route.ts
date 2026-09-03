@@ -41,9 +41,7 @@ export async function POST(request: Request) {
       code: body.code,
       legal_name: body.legal_name || null,
       tax_id: body.tax_id || null,
-      address: body.address || null,
-      contact_person: body.contact_person || null,
-      contact_phone: body.contact_phone || null,
+      business_license: body.business_license || null,
       is_active: body.is_active ?? true,
       remark: body.remark || null,
     }).select();

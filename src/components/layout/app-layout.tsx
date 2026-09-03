@@ -1,12 +1,27 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { AppSidebar } from './app-sidebar';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [authChecked, setAuthChecked] = useState(false);
+
+  useEffect(() => {
+    const loggedIn = localStorage.getItem('erp_logged_in');
+    if (!loggedIn) {
+      router.replace('/login');
+      return;
+    }
+    setAuthChecked(true);
+  }, [router]);
+
+  if (!authChecked) return null;
+
   const segments = pathname.split('/').filter(Boolean);
   const pageName = segments.length > 1 ? segments[segments.length - 1] : '工作台';
 

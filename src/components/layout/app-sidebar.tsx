@@ -1,7 +1,8 @@
 'use client';
 
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown } from 'lucide-react';
 import {
   DropdownMenu,
@@ -50,6 +51,35 @@ const navGroups: NavGroup[] = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const router = useRouter();
+  const [userInfo, setUserInfo] = useState<{ display_name: string; email: string } | null>(null);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem('erp_user');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        setUserInfo({
+          display_name: parsed.user?.display_name || '用户',
+          email: parsed.user?.email || '',
+        });
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      localStorage.removeItem('erp_user');
+      localStorage.removeItem('erp_logged_in');
+      router.push('/login');
+    }
+  };
+
+  const displayName = userInfo?.display_name || '超级管理员';
+  const displayEmail = userInfo?.email || 'admin@example.com';
+  const initials = displayName.charAt(0).toUpperCase();
 
   return (
     <aside className="fixed inset-y-0 left-0 z-40 flex w-60 flex-col bg-sidebar text-sidebar-foreground border-r border-sidebar-border">
@@ -109,11 +139,11 @@ export function AppSidebar() {
             <DropdownMenuTrigger asChild>
               <button className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-all hover:bg-sidebar-accent">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
-                  A
+                  {initials}
                 </div>
                 <div className="flex flex-1 flex-col leading-tight overflow-hidden">
-                  <span className="text-sm font-medium truncate">超级管理员</span>
-                  <span className="text-xs text-muted-foreground truncate">admin@example.com</span>
+                  <span className="text-sm font-medium truncate">{displayName}</span>
+                  <span className="text-xs text-muted-foreground truncate">{displayEmail}</span>
                 </div>
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>
@@ -140,7 +170,7 @@ export function AppSidebar() {
                 </Link>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem className="flex items-center gap-2 text-destructive focus:text-destructive cursor-pointer">
+              <DropdownMenuItem onClick={handleLogout} className="flex items-center gap-2 text-destructive focus:text-destructive cursor-pointer">
                 <LogOut className="h-4 w-4" />
                 <span>退出登录</span>
               </DropdownMenuItem>
