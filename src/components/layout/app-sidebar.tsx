@@ -33,7 +33,6 @@ const navGroups: NavGroup[] = [
   {
     title: '平台店铺',
     items: [
-      { title: '平台管理', href: '/platform/platforms', icon: Globe },
       { title: '店铺管理', href: '/platform/stores', icon: Store },
     ],
   },
