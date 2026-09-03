@@ -15,7 +15,7 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 -- 1.1 公司主体
 CREATE TABLE IF NOT EXISTS companies (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(200) NOT NULL,
     code        VARCHAR(50) NOT NULL UNIQUE,
     legal_name  VARCHAR(300),
@@ -34,10 +34,10 @@ CREATE INDEX IF NOT EXISTS idx_companies_active ON companies(is_active);
 
 -- 1.2 品牌
 CREATE TABLE IF NOT EXISTS brands (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(200) NOT NULL,
     name_en     VARCHAR(200),
-    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+    company_id  VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
     logo        TEXT,
     description TEXT,
     is_active   BOOLEAN NOT NULL DEFAULT true,
@@ -48,13 +48,13 @@ CREATE INDEX IF NOT EXISTS idx_brands_company ON brands(company_id);
 
 -- 1.3 系统用户
 CREATE TABLE IF NOT EXISTS sys_users (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     username    VARCHAR(50) NOT NULL UNIQUE,
     email       VARCHAR(100) UNIQUE,
     phone       VARCHAR(20),
     display_name VARCHAR(100) NOT NULL,
     avatar      TEXT,
-    default_company_id UUID REFERENCES companies(id) ON DELETE SET NULL,
+    default_company_id VARCHAR(36) REFERENCES companies(id) ON DELETE SET NULL,
     status      VARCHAR(20) NOT NULL DEFAULT 'active',
     last_login_at TIMESTAMPTZ,
     is_active   BOOLEAN NOT NULL DEFAULT true,
@@ -64,9 +64,9 @@ CREATE TABLE IF NOT EXISTS sys_users (
 
 -- 1.4 用户-公司关联 (多主体)
 CREATE TABLE IF NOT EXISTS user_companies (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id     UUID NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
-    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     VARCHAR(36) NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
+    company_id  VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
     is_default  BOOLEAN NOT NULL DEFAULT false,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE(user_id, company_id)
@@ -74,10 +74,10 @@ CREATE TABLE IF NOT EXISTS user_companies (
 
 -- 1.5 角色
 CREATE TABLE IF NOT EXISTS roles (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(100) NOT NULL,
     code        VARCHAR(50) NOT NULL UNIQUE,
-    company_id  UUID REFERENCES companies(id) ON DELETE CASCADE,
+    company_id  VARCHAR(36) REFERENCES companies(id) ON DELETE CASCADE,
     data_scope  VARCHAR(20) NOT NULL DEFAULT 'self',
     description TEXT,
     is_active   BOOLEAN NOT NULL DEFAULT true,
@@ -103,15 +103,15 @@ CREATE TABLE IF NOT EXISTS menus (
 
 -- 1.7 角色-菜单关联
 CREATE TABLE IF NOT EXISTS role_menus (
-    role_id     UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    role_id     VARCHAR(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
     menu_id     VARCHAR(100) NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
     PRIMARY KEY (role_id, menu_id)
 );
 
 -- 1.8 用户-角色关联
 CREATE TABLE IF NOT EXISTS user_roles (
-    user_id     UUID NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
-    role_id     UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    user_id     VARCHAR(36) NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
+    role_id     VARCHAR(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
     PRIMARY KEY (user_id, role_id)
 );
 
@@ -121,7 +121,7 @@ CREATE TABLE IF NOT EXISTS user_roles (
 
 -- 2.1 平台
 CREATE TABLE IF NOT EXISTS platforms (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name            VARCHAR(100) NOT NULL,
     name_en         VARCHAR(100),
     code            VARCHAR(50) NOT NULL UNIQUE,
@@ -139,12 +139,12 @@ CREATE TABLE IF NOT EXISTS platforms (
 
 -- 2.2 店铺
 CREATE TABLE IF NOT EXISTS stores (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(200) NOT NULL,
     code        VARCHAR(50) NOT NULL,
-    company_id  UUID NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
-    brand_id   UUID REFERENCES brands(id) ON DELETE SET NULL,
-    platform_id UUID NOT NULL REFERENCES platforms(id) ON DELETE RESTRICT,
+    company_id  VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
+    brand_id   VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
+    platform_id VARCHAR(36) NOT NULL REFERENCES platforms(id) ON DELETE RESTRICT,
     region     VARCHAR(50),
     currency   VARCHAR(10) NOT NULL DEFAULT 'USD',
     status     VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -165,13 +165,13 @@ CREATE INDEX IF NOT EXISTS idx_stores_brand ON stores(brand_id);
 
 -- 3.1 产品 (中台同步)
 CREATE TABLE IF NOT EXISTS products (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     mid_product_id  VARCHAR(100),
     sku             VARCHAR(100) NOT NULL,
     name            VARCHAR(500) NOT NULL,
     name_en         VARCHAR(500),
     category        VARCHAR(200),
-    brand_id        UUID REFERENCES brands(id) ON DELETE SET NULL,
+    brand_id        VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
     cost_price      DECIMAL(12,2) NOT NULL DEFAULT 0,
     cost_currency   VARCHAR(10) NOT NULL DEFAULT 'CNY',
     weight          DECIMAL(10,2),
@@ -193,9 +193,9 @@ CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
 
 -- 3.2 店铺产品关联
 CREATE TABLE IF NOT EXISTS store_products (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    store_id        UUID NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
-    product_id      UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    store_id        VARCHAR(36) NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    product_id      VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     platform_product_id VARCHAR(100),
     listing_sku     VARCHAR(200),
     listing_url     TEXT,
@@ -216,7 +216,7 @@ CREATE INDEX IF NOT EXISTS idx_store_products_status ON store_products(listing_s
 
 -- 3.3 币种
 CREATE TABLE IF NOT EXISTS currencies (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     code        VARCHAR(10) NOT NULL UNIQUE,
     name        VARCHAR(50) NOT NULL,
     name_en     VARCHAR(50),
@@ -229,7 +229,7 @@ CREATE TABLE IF NOT EXISTS currencies (
 
 -- 3.4 汇率
 CREATE TABLE IF NOT EXISTS exchange_rates (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     from_currency   VARCHAR(10) NOT NULL,
     to_currency     VARCHAR(10) NOT NULL,
     rate            DECIMAL(14,6) NOT NULL,
@@ -244,16 +244,16 @@ CREATE INDEX IF NOT EXISTS idx_rates_pair ON exchange_rates(from_currency, to_cu
 
 -- 3.5 素材
 CREATE TABLE IF NOT EXISTS materials (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name            VARCHAR(200) NOT NULL,
     type            VARCHAR(20) NOT NULL DEFAULT 'image',
     url             TEXT,
     content         TEXT,
     source          VARCHAR(20) NOT NULL DEFAULT 'local',
     mid_material_id VARCHAR(100),
-    company_id      UUID NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-    brand_id        UUID REFERENCES brands(id) ON DELETE SET NULL,
-    product_id      UUID REFERENCES products(id) ON DELETE SET NULL,
+    company_id      VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+    brand_id        VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
+    product_id      VARCHAR(36) REFERENCES products(id) ON DELETE SET NULL,
     is_local_override BOOLEAN NOT NULL DEFAULT false,
     metadata        JSONB DEFAULT '{}',
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -264,13 +264,13 @@ CREATE INDEX IF NOT EXISTS idx_materials_product ON materials(product_id);
 
 -- 3.6 定价规则
 CREATE TABLE IF NOT EXISTS pricing_rules (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name            VARCHAR(200) NOT NULL,
     rule_type       VARCHAR(30) NOT NULL DEFAULT 'cost_plus',
     config          JSONB NOT NULL DEFAULT '{}',
-    company_id      UUID REFERENCES companies(id) ON DELETE CASCADE,
-    brand_id        UUID REFERENCES brands(id) ON DELETE SET NULL,
-    platform_id     UUID REFERENCES platforms(id) ON DELETE SET NULL,
+    company_id      VARCHAR(36) REFERENCES companies(id) ON DELETE CASCADE,
+    brand_id        VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
+    platform_id     VARCHAR(36) REFERENCES platforms(id) ON DELETE SET NULL,
     target_currency VARCHAR(10) NOT NULL DEFAULT 'USD',
     is_active       BOOLEAN NOT NULL DEFAULT true,
     priority        INTEGER NOT NULL DEFAULT 0,
@@ -281,10 +281,10 @@ CREATE INDEX IF NOT EXISTS idx_pricing_company ON pricing_rules(company_id);
 
 -- 3.7 价格模拟记录
 CREATE TABLE IF NOT EXISTS price_simulations (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    pricing_rule_id UUID NOT NULL REFERENCES pricing_rules(id) ON DELETE CASCADE,
-    product_id      UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    store_id        UUID REFERENCES stores(id) ON DELETE SET NULL,
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    pricing_rule_id VARCHAR(36) NOT NULL REFERENCES pricing_rules(id) ON DELETE CASCADE,
+    product_id      VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    store_id        VARCHAR(36) REFERENCES stores(id) ON DELETE SET NULL,
     cost_price      DECIMAL(12,2) NOT NULL,
     calculated_price DECIMAL(12,2) NOT NULL,
     target_currency VARCHAR(10) NOT NULL,
@@ -405,5 +405,36 @@ INSERT INTO menus (id, parent_id, name, path, icon, component, sort_order, type,
 ('m-product-material', 'm-product', '素材管理', '/products/materials', 'Image', 'products/materials', 4, 'menu', 'material:list', true),
 ('m-product-pricing', 'm-product', '定价引擎', '/products/pricing', 'Calculator', 'products/pricing', 5, 'menu', 'pricing:list', true)
 ON CONFLICT (id) DO NOTHING;
+
+-- 超管角色关联所有菜单
+INSERT INTO role_menus (role_id, menu_id)
+SELECT 'r-admin', id FROM menus
+ON CONFLICT DO NOTHING;
+
+-- ============================================================
+-- PostgREST 角色与权限配置
+-- ============================================================
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+    CREATE ROLE anon NOLOGIN;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+    CREATE ROLE service_role NOLOGIN BYPASSRLS;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'postgrest_auth') THEN
+    CREATE ROLE postgrest_auth LOGIN PASSWORD 'postgrest_local_2024' NOINHERIT;
+  END IF;
+END $$;
+
+GRANT anon TO postgrest_auth;
+GRANT service_role TO postgrest_auth;
+
+GRANT USAGE ON SCHEMA public TO anon, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO anon;
 
 -- 完毕
