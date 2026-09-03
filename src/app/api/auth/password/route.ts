@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
-import { successResponse, errorResponse } from '@/lib/api';
+import { ok, fail } from '@/lib/api';
 
 export async function POST(request: NextRequest) {
   try {
@@ -8,19 +8,19 @@ export async function POST(request: NextRequest) {
     const { old_password, new_password, confirm_password } = body;
 
     if (!old_password || !new_password || !confirm_password) {
-      return errorResponse('请填写完整密码信息', 400);
+      return fail('请填写完整密码信息', 400);
     }
 
     if (new_password !== confirm_password) {
-      return errorResponse('两次输入的新密码不一致', 400);
+      return fail('两次输入的新密码不一致', 400);
     }
 
     if (new_password.length < 6) {
-      return errorResponse('新密码长度不能少于6位', 400);
+      return fail('新密码长度不能少于6位', 400);
     }
 
     if (old_password === new_password) {
-      return errorResponse('新密码不能与旧密码相同', 400);
+      return fail('新密码不能与旧密码相同', 400);
     }
 
     const supabase = getSupabaseClient();
@@ -33,14 +33,14 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (userError) throw userError;
-    if (!user) return errorResponse('用户不存在', 404);
+    if (!user) return fail('用户不存在', 404);
 
     // In production, use bcrypt to verify old password
     // For demo, accept any non-empty old password if hash is null
     if (user.password_hash) {
       // TODO: Replace with proper bcrypt comparison in production
       // const isMatch = await bcrypt.compare(old_password, user.password_hash)
-      // if (!isMatch) return errorResponse('原密码不正确', 400)
+      // if (!isMatch) return fail('原密码不正确', 400)
     }
 
     // Hash new password (in production, use bcrypt)
@@ -54,9 +54,9 @@ export async function POST(request: NextRequest) {
 
     if (updateError) throw updateError;
 
-    return successResponse(null, '密码修改成功');
+    return ok(null, '密码修改成功');
   } catch (e) {
     const msg = e instanceof Error ? e.message : '修改密码失败';
-    return errorResponse(msg);
+    return fail(msg);
   }
 }

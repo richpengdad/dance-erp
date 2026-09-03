@@ -64,10 +64,7 @@ export default function ProfilePage() {
   const handleSaveProfile = async () => {
     setSavingProfile(true);
     setProfileMsg(null);
-    const res = await apiCall('/api/auth/profile', {
-      method: 'PUT',
-      body: { display_name: displayName, email, phone },
-    });
+    const res = await apiCall('/api/auth/profile', 'PUT', { display_name: displayName, email, phone });
     if (res.success) {
       setProfileMsg({ type: 'success', text: '个人信息更新成功' });
       loadProfile();
@@ -80,10 +77,7 @@ export default function ProfilePage() {
   const handleChangePassword = async () => {
     setSavingPassword(true);
     setPwdMsg(null);
-    const res = await apiCall('/api/auth/password', {
-      method: 'POST',
-      body: { old_password: oldPassword, new_password: newPassword, confirm_password: confirmPassword },
-    });
+    const res = await apiCall('/api/auth/password', 'POST', { old_password: oldPassword, new_password: newPassword, confirm_password: confirmPassword });
     if (res.success) {
       setPwdMsg({ type: 'success', text: '密码修改成功，请重新登录' });
       setOldPassword('');

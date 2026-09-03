@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
-import { successResponse, errorResponse } from '@/lib/api';
+import { ok, fail } from '@/lib/api';
 
 export async function GET() {
   try {
@@ -21,12 +21,12 @@ export async function GET() {
       .single();
 
     if (error) throw error;
-    if (!data) return errorResponse('用户不存在', 404);
+    if (!data) return fail('用户不存在', 404);
 
-    return successResponse(data);
+    return ok(data);
   } catch (e) {
     const msg = e instanceof Error ? e.message : '获取用户信息失败';
-    return errorResponse(msg);
+    return fail(msg);
   }
 }
 
@@ -36,7 +36,7 @@ export async function PUT(request: NextRequest) {
     const { display_name, email, phone } = body;
 
     if (!display_name && !email && !phone) {
-      return errorResponse('请至少提供一项要修改的字段', 400);
+      return fail('请至少提供一项要修改的字段', 400);
     }
 
     const supabase = getSupabaseClient();
@@ -54,9 +54,9 @@ export async function PUT(request: NextRequest) {
 
     if (error) throw error;
 
-    return successResponse(data, '个人信息更新成功');
+    return ok(data, '个人信息更新成功');
   } catch (e) {
     const msg = e instanceof Error ? e.message : '更新用户信息失败';
-    return errorResponse(msg);
+    return fail(msg);
   }
 }
