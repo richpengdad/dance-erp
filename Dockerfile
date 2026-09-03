@@ -36,6 +36,9 @@ RUN pnpm install --frozen-lockfile
 # https://github.com/vercel/next.js/issues/93011
 RUN pnpm add next@16.3.0-canary.2 eslint-config-next@16.3.0-canary.2
 
+# 构建时切回 production 模式（devDependencies 已安装，不会被移除）
+ENV NODE_ENV=production
+
 # 构建 Next.js
 RUN pnpm next build
 
