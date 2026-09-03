@@ -11,7 +11,7 @@
 - **Language**: TypeScript 5
 - **UI 组件**: shadcn/ui (基于 Radix UI)
 - **Styling**: Tailwind CSS 4
-- **数据库**: Supabase (PostgreSQL)
+- **数据库**: Supabase 云端 (沙箱) / 本地 PostgreSQL + PostgREST (本地部署)
 - **缓存**: Redis (生产环境)
 
 ## 目录结构
@@ -20,7 +20,8 @@
 ├── Dockerfile              # 多阶段 Docker 构建
 ├── docker-compose.yml      # 应用+数据库+缓存编排
 ├── migrations/
-│   └── 001_init.sql        # 数据库迁移与基础数据
+│   ├── 001_init.sql        # 数据库初始化（建表 + 基础数据，全新部署用）
+│   └── 002_schema_update.sql # 增量迁移（已有部署升级用，安全可重复执行）
 ├── scripts/
 │   ├── install.sh           # 一键部署
 │   ├── backup.sh            # 数据备份
@@ -113,12 +114,75 @@
 - 检查 `{ data, error }` 返回，error 时抛出
 - 表名/字段名使用 snake_case
 - RLS 已启用但使用 service_role_key 绕过
+- **双环境自动适配**：`supabase-client.ts` 中的 `createPathRewriteFetch()` 自动检测 URL 模式，本地 PostgREST 移除 `/rest/v1/` 前缀，云端 Supabase 保持不变，API 路由代码无需任何修改
 
 ### 部署规范
 - Docker 多阶段构建: deps -> builder -> runner
-- docker-compose 编排: app + redis + postgres
+- docker-compose 编排: app + redis + postgres + postgrest + db-init
 - 部署脚本: `scripts/install.sh` (一键部署), `scripts/backup.sh` (备份), `scripts/update.sh` (更新)
-- 数据库迁移: `migrations/001_init.sql` (首次启动自动执行)
+- 数据库迁移: `migrations/001_init.sql` (首次启动自动执行), `migrations/002_schema_update.sql` (增量升级)
+- 所有表 id 使用 VARCHAR(36) 而非 UUID 类型，支持字符串 ID (如 'c-default', 'u-admin')
+
+### 本地部署架构（PostgREST）
+- **沙箱环境**：直接连接云端 Supabase
+- **本地部署**：PostgreSQL + PostgREST，无需修改任何 API 路由代码
+- PostgREST 角色层级：`postgrest_auth` (登录角色, 固定密码 `postgrest_local_2024`) → 切换为 `anon` (只读) 或 `service_role` (完全访问, BYPASSRLS)
+- JWT 认证：使用固定密钥 `dance-erp-postgrest-jwt-secret-2024-secure` 签名预生成令牌
+- 代码自动检测：`supabase-client.ts` 检测 URL 包含 'postgrest'/'127.0.0.1'/'localhost' 且不包含 '.supabase.' 时启用本地模式
+
+## 本地部署更新流程（重要）
+
+> **用户工作流**：在另一个对话中提出需求并修改代码 → 回到此对话要求打包更新。
+> 因此每次打包前**必须扫描整个工作空间**的文件变更，而非只看当前对话内容。
+
+### 打包前检查清单（每次必做）
+
+1. **扫描文件变更**：检查 `src/` 下所有文件的修改时间，识别哪些文件被其他对话修改过
+   ```bash
+   find src/ -name '*.ts' -o -name '*.tsx' | xargs ls -lt | head -30
+   ```
+2. **对比 Schema 变更**：对比 `src/storage/database/shared/schema.ts` 与 `migrations/` 目录
+   - 如果 schema.ts 有字段变更（新增/重命名/删除），必须创建新的增量迁移脚本 `migrations/00X_xxx.sql`
+   - 增量脚本规范：使用 `ALTER TABLE ADD COLUMN IF NOT EXISTS`、`DO $$ ... END $$` 条件重命名，安全可重复执行
+   - 同时更新 `migrations/001_init.sql` 以保持全新部署的一致性
+3. **验证代码**：通过 `test_run` 执行 ts-check + lint + 接口冒烟测试
+4. **打包**：`tar czf public/dance-erp.tar.gz` 排除 node_modules/.next/.git 等
+
+### 用户服务器更新步骤（每次打包后提供给用户）
+
+用户服务器路径：`/opt/dance-erp`，容器前缀：`dance-erp-`
+
+```bash
+# 1. 备份数据库
+cd /opt/dance-erp
+mkdir -p backups
+docker exec dance-erp-postgres pg_dump -U erp_admin dance_erp > backups/backup_$(date +%Y%m%d_%H%M%S).sql
+
+# 2. 停止容器
+docker compose down
+
+# 3. 下载并覆盖代码
+curl -o dance-erp.tar.gz "<下载地址>"
+tar xzf dance-erp.tar.gz -C /opt/dance-erp/
+
+# 4. 执行增量迁移（如有新的迁移脚本）
+docker compose up -d postgres
+sleep 3
+docker exec -i dance-erp-postgres psql -U erp_admin -d dance_erp < /opt/dance-erp/migrations/00X_xxx.sql
+
+# 5. 重建并启动
+docker compose up -d --build
+
+# 6. 验证数据
+docker exec dance-erp-postgres psql -U erp_admin -d dance_erp -c "SELECT 'companies' t, COUNT(*) FROM companies UNION ALL SELECT 'users', COUNT(*) FROM sys_users UNION ALL SELECT 'roles', COUNT(*) FROM roles UNION ALL SELECT 'menus', COUNT(*) FROM menus;"
+```
+
+### 增量迁移脚本规范
+- 文件命名：`00X_描述.sql`（X 为序号）
+- 使用 `IF NOT EXISTS` / `DO $$ ... END $$` 确保可重复执行
+- 只做 `ALTER TABLE ADD COLUMN` / `RENAME COLUMN`，禁止 `DROP TABLE`
+- 迁移末尾重新授权 PostgREST 角色：`GRANT` + `ALTER DEFAULT PRIVILEGES`
+- 如有主键冲突（如 role_menus 已有联合主键），跳过不影响功能
 
 ## UI 设计与组件规范
 
