@@ -27,13 +27,20 @@ COPY . .
 
 # 设置环境变量
 ENV NEXT_TELEMETRY_DISABLED=1
-ENV NODE_ENV=production
-
-# 构建阶段需要 devDependencies（typescript 等），覆盖为 development
 ENV NODE_ENV=development
 
-# 构建
-RUN pnpm run build
+# 安装完整依赖（devDependencies 包含 typescript 等）
+RUN pnpm install --frozen-lockfile
+
+# 升级 Next.js 到 canary 版本，修复 /_global-error 预渲染 useContext bug
+# https://github.com/vercel/next.js/issues/93011
+RUN pnpm add next@16.3.0-canary.2 eslint-config-next@16.3.0-canary.2
+
+# 构建 Next.js
+RUN pnpm next build
+
+# 打包 server
+RUN pnpm tsup src/server.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify
 
 # ---------- Stage 3: Runner ----------
 FROM node:20-alpine AS runner
