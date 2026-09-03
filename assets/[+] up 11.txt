@@ -1,0 +1,56 @@
+[+] up 1/1
+ ✘ Image postgrest/postgrest:12 Error error from registry: denied                                                                                                                                         95.2s
+denied                                                                                                                                  95.3s
+Error response from daemon: error from registry: denied
+denied
+[root@localhost dance-erp]# cd /opt/dance-erp
+sed -i 's|postgrest/postgrest:12|postgrest/postgrest|g' docker-compose.yml
+docker compose up -d --build
+[+] Building 110.4s (27/27) FINISHED                                                                                                                                                                           
+ => [internal] load local bake definitions                                                                                                                                                                0.0s
+ => => reading from stdin 472B                                                                                                                                                                            0.0s
+ => [internal] load build definition from Dockerfile                                                                                                                                                      0.0s
+ => => transferring dockerfile: 2.17kB                                                                                                                                                                    0.0s
+ => [internal] load metadata for docker.io/library/node:20-alpine                                                                                                                                         0.4s
+ => [internal] load .dockerignore                                                                                                                                                                         0.0s
+ => => transferring context: 128B                                                                                                                                                                         0.0s
+ => [deps 1/5] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293                                                                              0.0s
+ => => resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293                                                                                   0.0s
+ => [internal] load build context                                                                                                                                                                         0.0s
+ => => transferring context: 4.44MB                                                                                                                                                                       0.0s
+ => CACHED [deps 2/5] WORKDIR /app                                                                                                                                                                        0.0s
+ => CACHED [builder  3/10] RUN apk add --no-cache bash                                                                                                                                                    0.0s
+ => CACHED [builder  4/10] RUN corepack enable && corepack prepare pnpm@latest --activate                                                                                                                 0.0s
+ => CACHED [deps 3/5] RUN corepack enable && corepack prepare pnpm@latest --activate                                                                                                                      0.0s
+ => CACHED [deps 4/5] COPY package.json pnpm-lock.yaml* ./                                                                                                                                                0.0s
+ => CACHED [deps 5/5] RUN pnpm install --frozen-lockfile                                                                                                                                                  0.0s
+ => CACHED [builder  5/10] COPY --from=deps /app/node_modules ./node_modules                                                                                                                              0.0s
+ => [builder  6/10] COPY . .                                                                                                                                                                              0.1s
+ => [builder  7/10] RUN pnpm install --frozen-lockfile                                                                                                                                                    4.8s
+ => [builder  8/10] RUN pnpm add next@16.3.0-canary.2 eslint-config-next@16.3.0-canary.2                                                                                                                 83.4s 
+ => [builder  9/10] RUN pnpm next build                                                                                                                                                                  16.4s 
+ => [builder 10/10] RUN pnpm tsup src/server.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify                                                                     0.9s 
+ => CACHED [runner 3/9] RUN apk add --no-cache tini                                                                                                                                                       0.0s 
+ => CACHED [runner 4/9] RUN addgroup --system --gid 1001 nodejs &&     adduser --system --uid 1001 nextjs                                                                                                 0.0s 
+ => CACHED [runner 5/9] COPY --from=builder /app/public ./public                                                                                                                                          0.0s 
+ => [runner 6/9] COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./                                                                                                                       0.2s 
+ => [runner 7/9] COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static                                                                                                               0.0s 
+ => [runner 8/9] COPY --chown=nextjs:nodejs scripts/ ./scripts/                                                                                                                                           0.0s
+ => [runner 9/9] RUN chmod +x ./scripts/*.sh                                                                                                                                                              0.1s
+ => exporting to image                                                                                                                                                                                    2.2s
+ => => exporting layers                                                                                                                                                                                   1.7s
+ => => exporting manifest sha256:ab3aed97131b5125558b23bdd2cdf2a0599b2387b83247d2adbd4f2909100095                                                                                                         0.0s
+ => => exporting config sha256:acfdaa2312c2e511641fd52c8b9cf00c5ef815817d3e8dc6780d118949a65ddd                                                                                                           0.0s
+ => => exporting attestation manifest sha256:b212db53291ff55a32f6c22a441817840228421a995e3fa5a16ebfc240b0f782                                                                                             0.0s
+ => => exporting manifest list sha256:517e147a397dccb822053f3be9ab249ccdbdfe9fb060de706130d3ed5d29194e                                                                                                    0.0s
+ => => naming to docker.io/library/dance-erp-app:latest                                                                                                                                                   0.0s
+ => => unpacking to docker.io/library/dance-erp-app:latest                                                                                                                                                0.4s
+ => resolving provenance for metadata file                                                                                                                                                                0.0s
+[+] up 7/7
+ ✔ Image dance-erp-app           Built                                                                                                                                                                   110.4s
+ ✔ Network dance-erp_erp-network Created                                                                                                                                                                   0.0s
+ ✔ Container dance-erp-postgres  Healthy                                                                                                                                                                  10.9s
+ ✔ Container dance-erp-redis     Healthy                                                                                                                                                                  12.1s
+ ✔ Container dance-erp-db-init   Exited                                                                                                                                                                   11.4s
+ ✔ Container dance-erp-postgrest Started                                                                                                                                                                  11.5s
+ ✔ Container dance-erp-app       Started         
