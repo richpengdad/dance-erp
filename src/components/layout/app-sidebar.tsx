@@ -2,7 +2,15 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { LayoutDashboard, Settings, Store, Package, Building2, Tag, Users, Shield, Globe, Link2, DollarSign, Image, Calculator } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown } from 'lucide-react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -20,15 +28,6 @@ const navGroups: NavGroup[] = [
   {
     title: '概览',
     items: [{ title: '工作台', href: '/dashboard', icon: LayoutDashboard }],
-  },
-  {
-    title: '系统管理',
-    items: [
-      { title: '公司主体', href: '/system/companies', icon: Building2 },
-      { title: '品牌管理', href: '/system/brands', icon: Tag },
-      { title: '用户管理', href: '/system/users', icon: Users },
-      { title: '角色权限', href: '/system/roles', icon: Shield },
-    ],
   },
   {
     title: '平台店铺',
@@ -92,15 +91,61 @@ export function AppSidebar() {
           </div>
         ))}
       </nav>
-      <div className="border-t border-sidebar-border px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sidebar-accent text-sm font-medium">
-            A
-          </div>
-          <div className="flex flex-col leading-tight">
-            <span className="text-sm font-medium">超级管理员</span>
-            <span className="text-xs text-muted-foreground">admin@example.com</span>
-          </div>
+      <div className="border-t border-sidebar-border">
+        <Link
+          href="/system/companies"
+          className={cn(
+            'flex items-center gap-3 px-6 py-2.5 text-sm transition-all',
+            pathname.startsWith('/system')
+              ? 'bg-primary/10 text-primary font-medium'
+              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+          )}
+        >
+          <Settings className="h-4 w-4 shrink-0" />
+          <span>系统管理</span>
+        </Link>
+        <div className="border-t border-sidebar-border px-4 py-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-all hover:bg-sidebar-accent">
+                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-sm font-medium text-primary">
+                  A
+                </div>
+                <div className="flex flex-1 flex-col leading-tight overflow-hidden">
+                  <span className="text-sm font-medium truncate">超级管理员</span>
+                  <span className="text-xs text-muted-foreground truncate">admin@example.com</span>
+                </div>
+                <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-56 mb-2">
+              <DropdownMenuLabel>我的账户</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link href="/profile" className="flex items-center gap-2 cursor-pointer">
+                  <User className="h-4 w-4" />
+                  <span>个人中心</span>
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/profile?tab=info" className="flex items-center gap-2 cursor-pointer">
+                  <Settings className="h-4 w-4" />
+                  <span>修改个人信息</span>
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/profile?tab=password" className="flex items-center gap-2 cursor-pointer">
+                  <KeyRound className="h-4 w-4" />
+                  <span>修改密码</span>
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="flex items-center gap-2 text-destructive focus:text-destructive cursor-pointer">
+                <LogOut className="h-4 w-4" />
+                <span>退出登录</span>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </aside>

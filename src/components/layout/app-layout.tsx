@@ -23,9 +23,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     currencies: '币种汇率',
     materials: '素材管理',
     pricing: '定价引擎',
+    profile: '个人中心',
   };
 
   const title = pageTitles[pageName] || pageName;
+
+  const breadcrumbLabels: Record<string, string> = {
+    system: '系统管理',
+    platform: '平台店铺',
+    products: '产品中心',
+    profile: '个人中心',
+  };
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -37,7 +45,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             {segments.slice(1, -1).map((seg, i) => (
               <span key={i} className="flex items-center gap-2">
                 <ChevronRight className="h-4 w-4" />
-                <span className="capitalize">{seg}</span>
+                <span className="capitalize">{breadcrumbLabels[seg] || seg}</span>
               </span>
             ))}
             <ChevronRight className="h-4 w-4" />
