@@ -19,9 +19,10 @@ services:
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
-      # Supabase 配置 (生产环境请通过 .env 注入)
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
+      # Supabase 配置 - 代码使用 COZE_ 前缀环境变量
+      - COZE_SUPABASE_URL=${SUPABASE_URL}
+      - COZE_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+      - COZE_SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
       # 中台 API
       - MID_PLATFORM_API_URL=${MID_PLATFORM_API_URL:-}
       - MID_PLATFORM_API_TOKEN=${MID_PLATFORM_API_TOKEN:-}
