@@ -20,10 +20,7 @@ CREATE TABLE IF NOT EXISTS companies (
     code        VARCHAR(50) NOT NULL UNIQUE,
     legal_name  VARCHAR(300),
     tax_id      VARCHAR(50),
-    contact_person VARCHAR(50),
-    contact_phone VARCHAR(20),
-    contact_email VARCHAR(100),
-    address     TEXT,
+    business_license TEXT,
     remark      TEXT,
     is_active   BOOLEAN NOT NULL DEFAULT true,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -53,6 +50,7 @@ CREATE TABLE IF NOT EXISTS sys_users (
     email       VARCHAR(100) UNIQUE,
     phone       VARCHAR(20),
     display_name VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(255),
     avatar      TEXT,
     default_company_id VARCHAR(36) REFERENCES companies(id) ON DELETE SET NULL,
     status      VARCHAR(20) NOT NULL DEFAULT 'active',
@@ -103,16 +101,20 @@ CREATE TABLE IF NOT EXISTS menus (
 
 -- 1.7 角色-菜单关联
 CREATE TABLE IF NOT EXISTS role_menus (
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     role_id     VARCHAR(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
     menu_id     VARCHAR(100) NOT NULL REFERENCES menus(id) ON DELETE CASCADE,
-    PRIMARY KEY (role_id, menu_id)
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(role_id, menu_id)
 );
 
 -- 1.8 用户-角色关联
 CREATE TABLE IF NOT EXISTS user_roles (
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     VARCHAR(36) NOT NULL REFERENCES sys_users(id) ON DELETE CASCADE,
     role_id     VARCHAR(36) NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
-    PRIMARY KEY (user_id, role_id)
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, role_id)
 );
 
 -- ============================================================
@@ -141,19 +143,19 @@ CREATE TABLE IF NOT EXISTS platforms (
 CREATE TABLE IF NOT EXISTS stores (
     id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(200) NOT NULL,
-    code        VARCHAR(50) NOT NULL,
+    store_code  VARCHAR(100) NOT NULL,
     company_id  VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE RESTRICT,
     brand_id   VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
     platform_id VARCHAR(36) NOT NULL REFERENCES platforms(id) ON DELETE RESTRICT,
+    seller_id   VARCHAR(100),
     region     VARCHAR(50),
     currency   VARCHAR(10) NOT NULL DEFAULT 'USD',
     status     VARCHAR(20) NOT NULL DEFAULT 'active',
-    api_config  JSONB,
-    metadata   JSONB,
+    config     JSONB,
     is_active   BOOLEAN NOT NULL DEFAULT true,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(company_id, code)
+    UNIQUE(company_id, store_code)
 );
 CREATE INDEX IF NOT EXISTS idx_stores_company ON stores(company_id);
 CREATE INDEX IF NOT EXISTS idx_stores_platform ON stores(platform_id);
@@ -166,12 +168,13 @@ CREATE INDEX IF NOT EXISTS idx_stores_brand ON stores(brand_id);
 -- 3.1 产品 (中台同步)
 CREATE TABLE IF NOT EXISTS products (
     id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
-    mid_product_id  VARCHAR(100),
+    mid_platform_id  VARCHAR(100),
     sku             VARCHAR(100) NOT NULL,
     name            VARCHAR(500) NOT NULL,
     name_en         VARCHAR(500),
     category        VARCHAR(200),
     brand_id        VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
+    company_id      VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
     cost_price      DECIMAL(12,2) NOT NULL DEFAULT 0,
     cost_currency   VARCHAR(10) NOT NULL DEFAULT 'CNY',
     weight          DECIMAL(10,2),
@@ -182,7 +185,7 @@ CREATE TABLE IF NOT EXISTS products (
     description     TEXT,
     status          VARCHAR(20) NOT NULL DEFAULT 'active',
     sync_status     VARCHAR(20) NOT NULL DEFAULT 'pending',
-    last_synced_at  TIMESTAMPTZ,
+    sync_at         TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE(sku)
@@ -197,15 +200,17 @@ CREATE TABLE IF NOT EXISTS store_products (
     store_id        VARCHAR(36) NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
     product_id      VARCHAR(36) NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     platform_product_id VARCHAR(100),
-    listing_sku     VARCHAR(200),
-    listing_url     TEXT,
     listing_title   VARCHAR(500),
+    listing_url     TEXT,
     listing_status  VARCHAR(20) NOT NULL DEFAULT 'draft',
     price           DECIMAL(12,2),
+    compare_at_price DECIMAL(12,2),
     currency        VARCHAR(10) NOT NULL DEFAULT 'USD',
-    stock           INTEGER NOT NULL DEFAULT 0,
+    stock_qty       INTEGER NOT NULL DEFAULT 0,
+    status          VARCHAR(20) NOT NULL DEFAULT 'pending',
+    sync_error      TEXT,
     metadata        JSONB,
-    last_synced_at  TIMESTAMPTZ,
+    last_sync_at    TIMESTAMPTZ,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE(store_id, product_id)
@@ -250,7 +255,7 @@ CREATE TABLE IF NOT EXISTS materials (
     url             TEXT,
     content         TEXT,
     source          VARCHAR(20) NOT NULL DEFAULT 'local',
-    mid_material_id VARCHAR(100),
+    mid_platform_id VARCHAR(100),
     company_id      VARCHAR(36) NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
     brand_id        VARCHAR(36) REFERENCES brands(id) ON DELETE SET NULL,
     product_id      VARCHAR(36) REFERENCES products(id) ON DELETE SET NULL,
