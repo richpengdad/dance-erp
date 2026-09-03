@@ -2,6 +2,18 @@ import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
 import type { Store } from '@/lib/types';
 
+async function enrichWithOperators(store: Store) {
+  const client = getSupabaseClient();
+  const ids = (store.operator_ids || '').split(',').filter(Boolean);
+  if (ids.length === 0) return store;
+
+  const { data: users } = await client
+    .from('sys_users')
+    .select('id, display_name, username')
+    .in('id', ids);
+  return { ...store, operators: users || [] };
+}
+
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const client = getSupabaseClient();
@@ -13,7 +25,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     if (error) throw new Error(error.message);
     if (!data) return fail('店铺不存在', 404);
 
-    return ok(data as Store);
+    const enriched = await enrichWithOperators(data as Store);
+    return ok(enriched);
   } catch (e) {
     return fail((e as Error).message, 500);
   }
@@ -31,17 +44,12 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.company_id !== undefined) updateData.company_id = body.company_id;
     if (body.brand_id !== undefined) updateData.brand_id = body.brand_id;
     if (body.platform_id !== undefined) updateData.platform_id = body.platform_id;
-    if (body.seller_id !== undefined) updateData.seller_id = body.seller_id;
-    if (body.region !== undefined) updateData.region = body.region;
-    if (body.currency !== undefined) updateData.currency = body.currency;
+    if (body.operator_ids !== undefined) updateData.operator_ids = body.operator_ids;
     if (body.status !== undefined) updateData.status = body.status;
     if (body.config !== undefined) updateData.config = body.config;
 
     const { data, error } = await client.from('stores').update(updateData).eq('id', id).select();
-    if (error) {
-      if (error.code === '23505') return fail('店铺编码在该公司下已存在');
-      throw new Error(error.message);
-    }
+    if (error) throw new Error(error.message);
     if (!data?.length) return fail('店铺不存在', 404);
 
     return ok(data[0] as Store, '更新成功');
@@ -60,7 +68,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (error) throw new Error(error.message);
     if (!data?.length) return fail('店铺不存在', 404);
 
-    return ok(data[0] as Store, '状态更新成功');
+    return ok(data[0] as Store, '更新成功');
   } catch (e) {
     return fail((e as Error).message, 500);
   }
@@ -71,8 +79,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
-    // Cascade: delete store products
+    // Cascade: delete store_products
     await client.from('store_products').delete().eq('store_id', id);
+    await client.from('price_simulations').delete().eq('store_id', id);
 
     const { error } = await client.from('stores').delete().eq('id', id);
     if (error) throw new Error(error.message);

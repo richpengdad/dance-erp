@@ -103,7 +103,7 @@ export interface Store {
   company_id: string;
   brand_id: string | null;
   platform_id: string;
-  seller_id: string | null;
+  operator_ids: string | null;
   region: string | null;
   currency: string;
   status: 'active' | 'inactive' | 'suspended';
@@ -113,6 +113,7 @@ export interface Store {
   company?: Company;
   brand?: Brand;
   platform?: Platform;
+  operators?: { id: string; display_name: string; username: string }[];
 }
 
 export interface Product {

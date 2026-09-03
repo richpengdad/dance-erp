@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Store } from 'lucide-react';
+import { Plus, Pencil, Trash2, Store, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,21 +9,18 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { useApiList, apiCall } from '@/hooks/use-api';
 import { DataTable, Th, Td, StatusBadge } from '@/components/layout/data-table';
-import type { Store as StoreType, Company, Brand, Platform } from '@/lib/types';
+import type { Store as StoreType, Company, Brand, Platform, SysUser } from '@/lib/types';
 
 interface FormState {
   name: string;
-  store_code: string;
   company_id: string;
   brand_id: string;
   platform_id: string;
-  seller_id: string;
-  region: string;
-  currency: string;
+  operator_ids: string;
   status: string;
 }
 
-const emptyForm: FormState = { name: '', store_code: '', company_id: '', brand_id: '', platform_id: '', seller_id: '', region: '', currency: 'USD', status: 'active' };
+const emptyForm: FormState = { name: '', company_id: '', brand_id: '', platform_id: '', operator_ids: '', status: 'active' };
 
 const statusLabels: Record<string, { text: string; color: string }> = {
   active: { text: '运营中', color: 'bg-emerald-100 text-emerald-700' },
@@ -45,6 +42,7 @@ export default function StoresPage() {
   const [companies, setCompanies] = useState<Company[]>([]);
   const [brands, setBrands] = useState<Brand[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [users, setUsers] = useState<SysUser[]>([]);
 
   useEffect(() => {
     (async () => {
@@ -54,6 +52,8 @@ export default function StoresPage() {
         setBrands(res.data.brands);
         setPlatforms(res.data.platforms);
       }
+      const userRes = await apiCall<{ items: SysUser[] }>('/api/users?pageSize=200', 'GET');
+      if (userRes.success && userRes.data) setUsers(userRes.data.items);
     })();
   }, []);
 
@@ -61,15 +61,24 @@ export default function StoresPage() {
     search, companyId: companyFilter, brandId: brandFilter, platformId: platformFilter, status: statusFilter,
   });
 
+  const selectedOperatorIds = form.operator_ids ? form.operator_ids.split(',').filter(Boolean) : [];
+
+  const toggleOperator = (userId: string) => {
+    const current = new Set(selectedOperatorIds);
+    if (current.has(userId)) current.delete(userId);
+    else current.add(userId);
+    setForm({ ...form, operator_ids: [...current].join(',') });
+  };
+
   const openCreate = () => { setEditing(null); setForm({ ...emptyForm, company_id: companyFilter }); setDialogOpen(true); };
   const openEdit = (s: StoreType) => {
     setEditing(s);
-    setForm({ name: s.name, store_code: s.store_code, company_id: s.company_id, brand_id: s.brand_id || '', platform_id: s.platform_id, seller_id: s.seller_id || '', region: s.region || '', currency: s.currency, status: s.status });
+    setForm({ name: s.name, company_id: s.company_id, brand_id: s.brand_id || '', platform_id: s.platform_id, operator_ids: s.operator_ids || '', status: s.status });
     setDialogOpen(true);
   };
 
   const handleSave = async () => {
-    if (!form.name || !form.store_code || !form.company_id || !form.platform_id) { alert('店铺名称、编码、公司和平台为必填项'); return; }
+    if (!form.name || !form.company_id || !form.platform_id) { alert('店铺名称、公司和平台为必填项'); return; }
     setSaving(true);
     const res = editing ? await apiCall(`/api/stores/${editing.id}`, 'PUT', form) : await apiCall('/api/stores', 'POST', form);
     setSaving(false);
@@ -83,21 +92,18 @@ export default function StoresPage() {
   };
 
   const filteredBrands = brands.filter((b) => !form.company_id || b.company_id === form.company_id);
+  const selectedOperatorUsers = users.filter((u) => selectedOperatorIds.includes(u.id));
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">店铺管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理各平台店铺，支持公司与品牌关联及多维度筛选</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增店铺</Button>
       </div>
 
       <DataTable
         searchValue={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
-        searchPlaceholder="搜索店铺名称、编码..."
+        searchPlaceholder="搜索店铺名称..."
         filters={
           <>
             <select value={companyFilter} onChange={(e) => { setCompanyFilter(e.target.value); setPage(1); }} className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
@@ -125,21 +131,25 @@ export default function StoresPage() {
         pageSize={20}
         total={total}
         onPageChange={setPage}
-        columns={<><Th>店铺名称</Th><Th>编码</Th><Th>公司</Th><Th>品牌</Th><Th>平台</Th><Th>币种</Th><Th>状态</Th><Th className="text-right">操作</Th></>}
+        columns={<><Th>店铺名称</Th><Th>公司</Th><Th>品牌</Th><Th>平台</Th><Th>运营人员</Th><Th>状态</Th><Th className="text-right">操作</Th></>}
       >
         {data.map((s) => (
           <tr key={s.id} className="border-b border-border hover:bg-muted/30 transition-colors">
             <Td className="font-medium"><Store className="inline mr-1.5 h-3.5 w-3.5 text-muted-foreground" />{s.name}</Td>
-            <Td className="font-mono text-xs">{s.store_code}</Td>
             <Td>{s.company?.name || '-'}</Td>
             <Td>{s.brand?.name || '-'}</Td>
-            <Td>{s.platform?.icon} {s.platform?.name || '-'}</Td>
-            <Td>{s.currency}</Td>
+            <Td>{s.platform?.name || '-'}</Td>
             <Td>
-              <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${statusLabels[s.status]?.color || 'bg-gray-100'}`}>
-                <span className={`h-1.5 w-1.5 rounded-full ${s.status === 'active' ? 'bg-emerald-500' : s.status === 'suspended' ? 'bg-red-500' : 'bg-gray-400'}`} />
-                {statusLabels[s.status]?.text || s.status}
-              </span>
+              {s.operators && s.operators.length > 0
+                ? s.operators.map((o) => (
+                  <span key={o.id} className="inline-flex items-center gap-1 mr-1 mb-1 rounded bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700">
+                    {o.display_name || o.username}
+                  </span>
+                ))
+                : <span className="text-muted-foreground text-xs">-</span>}
+            </Td>
+            <Td>
+              <StatusBadge active={s.status === 'active'} activeText="运营中" inactiveText="已暂停" />
             </Td>
             <Td className="text-right">
               <div className="flex items-center justify-end gap-1">
@@ -160,10 +170,6 @@ export default function StoresPage() {
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label>店铺编码 *</Label>
-              <Input value={form.store_code} onChange={(e) => setForm({ ...form, store_code: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
               <Label>公司 *</Label>
               <select value={form.company_id} onChange={(e) => setForm({ ...form, company_id: e.target.value, brand_id: '' })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
                 <option value="">请选择</option>
@@ -181,27 +187,35 @@ export default function StoresPage() {
               <Label>平台 *</Label>
               <select value={form.platform_id} onChange={(e) => setForm({ ...form, platform_id: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
                 <option value="">请选择</option>
-                {platforms.map((p) => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}
+                {platforms.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
-            <div className="space-y-1.5">
-              <Label>Seller ID</Label>
-              <Input value={form.seller_id} onChange={(e) => setForm({ ...form, seller_id: e.target.value })} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>地区</Label>
-              <Input value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} placeholder="如: US" />
-            </div>
-            <div className="space-y-1.5">
-              <Label>币种</Label>
-              <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-                <option value="GBP">GBP</option>
-                <option value="CNY">CNY</option>
-                <option value="JPY">JPY</option>
-                <option value="SGD">SGD</option>
-              </select>
+            <div className="col-span-2 space-y-1.5">
+              <Label>运营人员 <span className="text-muted-foreground text-xs">(可多选，从用户列表选择)</span></Label>
+              {/* Selected tags */}
+              {selectedOperatorUsers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {selectedOperatorUsers.map((u) => (
+                    <span key={u.id} className="inline-flex items-center gap-1 rounded-md bg-violet-50 px-2 py-1 text-xs text-violet-700">
+                      {u.display_name || u.username}
+                      <button type="button" onClick={() => toggleOperator(u.id)} className="hover:text-violet-900"><X className="h-3 w-3" /></button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {/* Selection list */}
+              <div className="max-h-40 overflow-y-auto rounded-lg border border-input">
+                {users.map((u) => {
+                  const selected = selectedOperatorIds.includes(u.id);
+                  return (
+                    <label key={u.id} className={`flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/50 ${selected ? 'bg-violet-50' : ''}`}>
+                      <input type="checkbox" checked={selected} onChange={() => toggleOperator(u.id)} className="rounded" />
+                      <span className="font-medium">{u.display_name || u.username}</span>
+                      <span className="text-muted-foreground text-xs">{u.email}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
             <div className="space-y-1.5">
               <Label>状态</Label>

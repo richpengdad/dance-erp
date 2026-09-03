@@ -2,6 +2,26 @@ import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail, paginate, getQueryParams } from '@/lib/api';
 import type { Store } from '@/lib/types';
 
+async function enrichWithOperators(stores: Store[]): Promise<Store[]> {
+  const client = getSupabaseClient();
+  const allUserIds = stores.flatMap((s) => (s.operator_ids ? s.operator_ids.split(',').filter(Boolean) : []));
+  const uniqueIds = [...new Set(allUserIds)];
+  if (uniqueIds.length === 0) return stores;
+
+  const { data: users } = await client
+    .from('sys_users')
+    .select('id, display_name, username')
+    .in('id', uniqueIds);
+  const userMap = new Map((users || []).map((u: { id: string; display_name: string; username: string }) => [u.id, u]));
+
+  return stores.map((s) => ({
+    ...s,
+    operators: (s.operator_ids || '').split(',').filter(Boolean)
+      .map((id) => userMap.get(id))
+      .filter((u): u is { id: string; display_name: string; username: string } => u !== undefined),
+  }));
+}
+
 export async function GET(request: Request) {
   try {
     const client = getSupabaseClient();
@@ -11,7 +31,7 @@ export async function GET(request: Request) {
     let query = client.from('stores').select('*, companies(id, name, code), brands(id, name), platforms(id, name, code, icon)', { count: 'exact' });
 
     if (params.search) {
-      query = query.or(`name.ilike.%${params.search}%,store_code.ilike.%${params.search}%,seller_id.ilike.%${params.search}%`);
+      query = query.or(`name.ilike.%${params.search}%,store_code.ilike.%${params.search}%`);
     }
     if (params.companyId) query = query.eq('company_id', params.companyId);
     if (params.brandId) query = query.eq('brand_id', params.brandId);
@@ -23,7 +43,8 @@ export async function GET(request: Request) {
     const { data, error, count } = await query;
     if (error) throw new Error(error.message);
 
-    return paginate((data as Store[]) || [], count || 0, params.page, params.pageSize);
+    const enriched = await enrichWithOperators((data as Store[]) || []);
+    return paginate(enriched, count || 0, params.page, params.pageSize);
   } catch (e) {
     return fail((e as Error).message, 500);
   }
@@ -34,27 +55,24 @@ export async function POST(request: Request) {
     const client = getSupabaseClient();
     const body = await request.json();
 
-    if (!body.name || !body.store_code || !body.company_id || !body.platform_id) {
-      return fail('店铺名称、编码、公司和平台为必填项');
+    if (!body.name || !body.company_id || !body.platform_id) {
+      return fail('店铺名称、公司和平台为必填项');
     }
 
     const { data, error } = await client.from('stores').insert({
       name: body.name,
-      store_code: body.store_code,
+      store_code: body.store_code || null,
       company_id: body.company_id,
       brand_id: body.brand_id || null,
       platform_id: body.platform_id,
-      seller_id: body.seller_id || null,
-      region: body.region || null,
-      currency: body.currency || 'USD',
+      operator_ids: body.operator_ids || null,
+      region: null,
+      currency: 'USD',
       status: body.status || 'active',
       config: body.config || {},
     }).select();
 
-    if (error) {
-      if (error.code === '23505') return fail('店铺编码在该公司下已存在');
-      throw new Error(error.message);
-    }
+    if (error) throw new Error(error.message);
 
     return ok(data[0] as Store, '创建成功');
   } catch (e) {

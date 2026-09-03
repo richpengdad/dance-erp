@@ -162,7 +162,7 @@ export const stores = pgTable("stores", {
   company_id: varchar("company_id", { length: 36 }).notNull(),
   brand_id: varchar("brand_id", { length: 36 }),
   platform_id: varchar("platform_id", { length: 36 }).notNull(),
-  seller_id: varchar("seller_id", { length: 100 }),
+  operator_ids: varchar("operator_ids", { length: 500 }),
   region: varchar("region", { length: 50 }),
   currency: varchar("currency", { length: 10 }).default("USD").notNull(),
   status: varchar("status", { length: 20 }).default("active").notNull(), // active | inactive | suspended
