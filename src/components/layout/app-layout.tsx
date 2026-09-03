@@ -33,7 +33,31 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     platform: '平台店铺',
     products: '产品中心',
     profile: '个人中心',
+    dashboard: '工作台',
   };
+
+  // Build breadcrumb items from path segments
+  // For /system/companies -> [系统管理, 公司主体]
+  // For /platform/stores -> [平台店铺, 店铺管理]
+  // For /dashboard -> [工作台]
+  const breadcrumbItems: { label: string; href?: string }[] = [];
+  if (segments.length === 0 || segments[0] === 'dashboard') {
+    breadcrumbItems.push({ label: '工作台', href: '/dashboard' });
+  } else {
+    // First segment = top-level menu name
+    const topLevelLabel = breadcrumbLabels[segments[0]] || segments[0];
+    const topLevelPath = `/${segments[0]}`;
+    breadcrumbItems.push({ label: topLevelLabel, href: topLevelPath });
+    // Intermediate segments (between first and last)
+    for (let i = 1; i < segments.length - 1; i++) {
+      const seg = segments[i];
+      breadcrumbItems.push({ label: pageTitles[seg] || breadcrumbLabels[seg] || seg });
+    }
+    // Last segment = current page
+    if (segments.length > 1) {
+      breadcrumbItems.push({ label: title });
+    }
+  }
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -41,15 +65,19 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       <div className="flex flex-col" style={{ marginLeft: '15rem' }}>
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-border bg-background/80 px-6 backdrop-blur">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Link href="/dashboard" className="hover:text-foreground">首页</Link>
-            {segments.slice(1, -1).map((seg, i) => (
-              <span key={i} className="flex items-center gap-2">
-                <ChevronRight className="h-4 w-4" />
-                <span className="capitalize">{breadcrumbLabels[seg] || seg}</span>
-              </span>
-            ))}
-            <ChevronRight className="h-4 w-4" />
-            <span className="font-medium text-foreground">{title}</span>
+            {breadcrumbItems.map((item, i) => {
+              const isLast = i === breadcrumbItems.length - 1;
+              return (
+                <span key={i} className="flex items-center gap-2">
+                  {i > 0 && <ChevronRight className="h-4 w-4" />}
+                  {isLast ? (
+                    <span className="font-medium text-foreground">{item.label}</span>
+                  ) : (
+                    <Link href={item.href || '/dashboard'} className="hover:text-foreground">{item.label}</Link>
+                  )}
+                </span>
+              );
+            })}
           </div>
           <div className="flex items-center gap-3">
             <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm">

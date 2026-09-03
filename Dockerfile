@@ -29,6 +29,9 @@ COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 
+# 构建阶段需要 devDependencies（typescript 等），覆盖为 development
+ENV NODE_ENV=development
+
 # 构建
 RUN pnpm run build
 
