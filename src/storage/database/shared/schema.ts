@@ -1,8 +1,8 @@
 import { pgTable, serial, timestamp, varchar, boolean, integer, text, jsonb, numeric, index, pgEnum, unique } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-// NOTE: No foreign key constraints - application handles referential integrity via cascade deletes in API routes.
-// This makes data deletion much simpler and avoids FK violation errors.
+// NOTE: Foreign keys use ON DELETE CASCADE (strong ownership) or ON DELETE SET NULL (weak refs).
+// This allows PostgREST nested joins to work AND avoids FK violation errors on delete.
 
 // ==================== System Management ====================
 

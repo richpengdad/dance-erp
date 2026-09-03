@@ -10,6 +10,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
+  const [companies, setCompanies] = useState<{ id: string; name: string; is_default: boolean }[]>([]);
+  const [currentCompanyId, setCurrentCompanyId] = useState<string>('');
 
   useEffect(() => {
     const loggedIn = localStorage.getItem('erp_logged_in');
@@ -18,7 +20,35 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       return;
     }
     setAuthChecked(true);
+    // Fetch user's companies
+    fetch('/api/auth/profile')
+      .then(res => res.json())
+      .then(res => {
+        if (res.success && res.data?.user_companies) {
+          const comps = res.data.user_companies.map((uc: { company_id: string; is_default: boolean; companies: { id: string; name: string } }) => ({
+            id: uc.companies.id,
+            name: uc.companies.name,
+            is_default: uc.is_default,
+          }));
+          setCompanies(comps);
+          const defaultComp = comps.find((c: { is_default: boolean }) => c.is_default);
+          setCurrentCompanyId(defaultComp?.id || comps[0]?.id || '');
+        }
+      })
+      .catch(() => { /* ignore */ });
   }, [router]);
+
+  const handleCompanyChange = async (companyId: string) => {
+    setCurrentCompanyId(companyId);
+    // Update default company in backend
+    try {
+      await fetch('/api/auth/profile', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ default_company_id: companyId }),
+      });
+    } catch { /* ignore */ }
+  };
 
   if (!authChecked) return null;
 
@@ -95,9 +125,17 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             })}
           </div>
           <div className="flex items-center gap-3">
-            <select className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
-              <option>舞蹈服饰国际贸易有限公司</option>
-            </select>
+            {companies.length > 0 && (
+              <select
+                value={currentCompanyId}
+                onChange={(e) => handleCompanyChange(e.target.value)}
+                className="h-9 rounded-lg border border-input bg-background px-3 text-sm max-w-[200px] truncate"
+              >
+                {companies.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            )}
           </div>
         </header>
         <main className="flex-1 p-6">
