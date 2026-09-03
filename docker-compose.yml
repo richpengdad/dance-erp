@@ -86,7 +86,7 @@ services:
   # 将本地 PostgreSQL 包装为 Supabase 兼容的 REST API
   # 应用代码通过 Supabase 客户端连接此服务，无需修改任何 API 路由代码
   postgrest:
-    image: postgrest/postgrest:12
+    image: postgrest/postgrest
     container_name: dance-erp-postgrest
     restart: unless-stopped
     environment:
