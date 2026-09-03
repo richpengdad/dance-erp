@@ -73,11 +73,7 @@ export default function BrandsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">品牌管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理品牌信息，品牌归属于公司主体</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增品牌</Button>
       </div>
 

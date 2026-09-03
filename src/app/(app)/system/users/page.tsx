@@ -101,11 +101,7 @@ export default function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">用户管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理用户账号，支持多公司关联及默认公司设置</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增用户</Button>
       </div>
 

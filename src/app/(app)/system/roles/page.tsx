@@ -114,11 +114,7 @@ export default function RolesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">角色权限管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">RBAC 权限管理，按角色分配菜单、按钮及数据权限</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增角色</Button>
       </div>
 

@@ -73,11 +73,7 @@ export default function CompaniesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">公司主体管理</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理跨境电商运营的公司主体，支持多公司数据隔离</p>
-        </div>
+      <div className="flex items-center justify-end">
         <Button onClick={openCreate}><Plus className="h-4 w-4 mr-1" />新增公司</Button>
       </div>
 
