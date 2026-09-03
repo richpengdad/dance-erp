@@ -62,6 +62,12 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
+    // Cascade: nullify brand_id on related records
+    await client.from('stores').update({ brand_id: null }).eq('brand_id', id);
+    await client.from('products').update({ brand_id: null }).eq('brand_id', id);
+    await client.from('materials').update({ brand_id: null }).eq('brand_id', id);
+    await client.from('pricing_rules').update({ brand_id: null }).eq('brand_id', id);
+
     const { error } = await client.from('brands').delete().eq('id', id);
     if (error) throw new Error(error.message);
 

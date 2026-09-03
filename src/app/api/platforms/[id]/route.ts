@@ -69,11 +69,12 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
+    // Cascade: nullify platform_id on related records
+    await client.from('stores').update({ platform_id: null }).eq('platform_id', id);
+    await client.from('pricing_rules').update({ platform_id: null }).eq('platform_id', id);
+
     const { error } = await client.from('platforms').delete().eq('id', id);
-    if (error) {
-      if (error.code === '23503') return fail('该平台下存在店铺，无法删除');
-      throw new Error(error.message);
-    }
+    if (error) throw new Error(error.message);
 
     return ok(null, '删除成功');
   } catch (e) {

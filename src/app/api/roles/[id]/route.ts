@@ -79,6 +79,10 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
+    // Cascade: delete role relations
+    await client.from('role_menus').delete().eq('role_id', id);
+    await client.from('user_roles').delete().eq('role_id', id);
+
     const { error } = await client.from('roles').delete().eq('id', id);
     if (error) throw new Error(error.message);
 

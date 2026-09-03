@@ -1,6 +1,9 @@
 import { pgTable, serial, timestamp, varchar, boolean, integer, text, jsonb, numeric, index, pgEnum, unique } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
+// NOTE: No foreign key constraints - application handles referential integrity via cascade deletes in API routes.
+// This makes data deletion much simpler and avoids FK violation errors.
+
 // ==================== System Management ====================
 
 // 公司主体
@@ -26,7 +29,7 @@ export const brands = pgTable("brands", {
   name: varchar("name", { length: 200 }).notNull(),
   name_en: varchar("name_en", { length: 200 }),
   logo: varchar("logo", { length: 500 }),
-  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
   description: text("description"),
   is_active: boolean("is_active").default(true).notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -44,7 +47,7 @@ export const sysUsers = pgTable("sys_users", {
   phone: varchar("phone", { length: 50 }),
   display_name: varchar("display_name", { length: 100 }).notNull(),
   password_hash: varchar("password_hash", { length: 255 }),
-  default_company_id: varchar("default_company_id", { length: 36 }).references(() => companies.id),
+  default_company_id: varchar("default_company_id", { length: 36 }),
   is_active: boolean("is_active").default(true).notNull(),
   last_login_at: timestamp("last_login_at", { withTimezone: true }),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -58,8 +61,8 @@ export const sysUsers = pgTable("sys_users", {
 // 用户-公司关联表
 export const userCompanies = pgTable("user_companies", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  user_id: varchar("user_id", { length: 36 }).notNull().references(() => sysUsers.id, { onDelete: "cascade" }),
-  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  user_id: varchar("user_id", { length: 36 }).notNull(),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
   is_default: boolean("is_default").default(false).notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
@@ -73,7 +76,7 @@ export const roles = pgTable("roles", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name", { length: 100 }).notNull(),
   code: varchar("code", { length: 50 }).notNull().unique(),
-  company_id: varchar("company_id", { length: 36 }).references(() => companies.id, { onDelete: "cascade" }),
+  company_id: varchar("company_id", { length: 36 }),
   data_scope: varchar("data_scope", { length: 20 }).default("self").notNull(), // self | company | all
   description: text("description"),
   is_active: boolean("is_active").default(true).notNull(),
@@ -107,8 +110,8 @@ export const menus = pgTable("menus", {
 // 角色-菜单关联
 export const roleMenus = pgTable("role_menus", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  role_id: varchar("role_id", { length: 36 }).notNull().references(() => roles.id, { onDelete: "cascade" }),
-  menu_id: varchar("menu_id", { length: 36 }).notNull().references(() => menus.id, { onDelete: "cascade" }),
+  role_id: varchar("role_id", { length: 36 }).notNull(),
+  menu_id: varchar("menu_id", { length: 36 }).notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   unique("role_menus_role_menu_uk").on(table.role_id, table.menu_id),
@@ -119,8 +122,8 @@ export const roleMenus = pgTable("role_menus", {
 // 用户-角色关联
 export const userRoles = pgTable("user_roles", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  user_id: varchar("user_id", { length: 36 }).notNull().references(() => sysUsers.id, { onDelete: "cascade" }),
-  role_id: varchar("role_id", { length: 36 }).notNull().references(() => roles.id, { onDelete: "cascade" }),
+  user_id: varchar("user_id", { length: 36 }).notNull(),
+  role_id: varchar("role_id", { length: 36 }).notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   unique("user_roles_user_role_uk").on(table.user_id, table.role_id),
@@ -156,9 +159,9 @@ export const stores = pgTable("stores", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name", { length: 200 }).notNull(),
   store_code: varchar("store_code", { length: 100 }).notNull(),
-  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
-  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
-  platform_id: varchar("platform_id", { length: 36 }).notNull().references(() => platforms.id, { onDelete: "restrict" }),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
+  brand_id: varchar("brand_id", { length: 36 }),
+  platform_id: varchar("platform_id", { length: 36 }).notNull(),
   seller_id: varchar("seller_id", { length: 100 }),
   region: varchar("region", { length: 50 }),
   currency: varchar("currency", { length: 10 }).default("USD").notNull(),
@@ -183,8 +186,8 @@ export const products = pgTable("products", {
   name: varchar("name", { length: 300 }).notNull(),
   name_en: varchar("name_en", { length: 300 }),
   category: varchar("category", { length: 100 }),
-  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
-  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  brand_id: varchar("brand_id", { length: 36 }),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
   description: text("description"),
   images: jsonb("images"),
   attributes: jsonb("attributes"),
@@ -206,8 +209,8 @@ export const products = pgTable("products", {
 // 店铺产品关联
 export const storeProducts = pgTable("store_products", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  store_id: varchar("store_id", { length: 36 }).notNull().references(() => stores.id, { onDelete: "cascade" }),
-  product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
+  store_id: varchar("store_id", { length: 36 }).notNull(),
+  product_id: varchar("product_id", { length: 36 }).notNull(),
   platform_product_id: varchar("platform_product_id", { length: 200 }),
   listing_title: varchar("listing_title", { length: 500 }),
   listing_url: varchar("listing_url", { length: 1000 }),
@@ -265,9 +268,9 @@ export const materials = pgTable("materials", {
   content: text("content"),
   source: varchar("source", { length: 20 }).default("local").notNull(), // mid_platform | local
   mid_platform_id: varchar("mid_platform_id", { length: 100 }),
-  product_id: varchar("product_id", { length: 36 }).references(() => products.id, { onDelete: "set null" }),
-  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
-  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
+  product_id: varchar("product_id", { length: 36 }),
+  brand_id: varchar("brand_id", { length: 36 }),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
   metadata: jsonb("metadata"),
   is_local_override: boolean("is_local_override").default(false).notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -284,9 +287,9 @@ export const pricingRules = pgTable("pricing_rules", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name", { length: 200 }).notNull(),
   rule_type: varchar("rule_type", { length: 30 }).notNull(), // cost_plus | fixed_margin | tiered | competitor
-  company_id: varchar("company_id", { length: 36 }).notNull().references(() => companies.id, { onDelete: "cascade" }),
-  brand_id: varchar("brand_id", { length: 36 }).references(() => brands.id, { onDelete: "set null" }),
-  platform_id: varchar("platform_id", { length: 36 }).references(() => platforms.id, { onDelete: "set null" }),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
+  brand_id: varchar("brand_id", { length: 36 }),
+  platform_id: varchar("platform_id", { length: 36 }),
   target_currency: varchar("target_currency", { length: 10 }).default("USD").notNull(),
   config: jsonb("config").notNull(),
   is_active: boolean("is_active").default(true).notNull(),
@@ -303,9 +306,9 @@ export const pricingRules = pgTable("pricing_rules", {
 // 定价模拟记录
 export const priceSimulations = pgTable("price_simulations", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
-  pricing_rule_id: varchar("pricing_rule_id", { length: 36 }).notNull().references(() => pricingRules.id, { onDelete: "cascade" }),
-  product_id: varchar("product_id", { length: 36 }).notNull().references(() => products.id, { onDelete: "cascade" }),
-  store_id: varchar("store_id", { length: 36 }).references(() => stores.id, { onDelete: "set null" }),
+  pricing_rule_id: varchar("pricing_rule_id", { length: 36 }).notNull(),
+  product_id: varchar("product_id", { length: 36 }).notNull(),
+  store_id: varchar("store_id", { length: 36 }),
   cost_price: numeric("cost_price", { precision: 12, scale: 2 }).notNull(),
   cost_currency: varchar("cost_currency", { length: 10 }).notNull(),
   calculated_price: numeric("calculated_price", { precision: 12, scale: 2 }).notNull(),

@@ -71,6 +71,9 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
+    // Cascade: delete store products
+    await client.from('store_products').delete().eq('store_id', id);
+
     const { error } = await client.from('stores').delete().eq('id', id);
     if (error) throw new Error(error.message);
 

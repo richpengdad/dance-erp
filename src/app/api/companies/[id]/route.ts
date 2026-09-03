@@ -75,6 +75,20 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
+    // Cascade delete related records (no FK constraints, manual cleanup)
+    await client.from('store_products').delete().in('store_id',
+      (await client.from('stores').select('id').eq('company_id', id)).data?.map((s: { id: string }) => s.id) || []);
+    await client.from('stores').delete().eq('company_id', id);
+    await client.from('products').delete().eq('company_id', id);
+    await client.from('brands').delete().eq('company_id', id);
+    await client.from('pricing_rules').delete().eq('company_id', id);
+    await client.from('materials').delete().eq('company_id', id);
+    await client.from('role_menus').delete().in('role_id',
+      (await client.from('roles').select('id').eq('company_id', id)).data?.map((r: { id: string }) => r.id) || []);
+    await client.from('roles').delete().eq('company_id', id);
+    await client.from('user_companies').delete().eq('company_id', id);
+    await client.from('sys_users').update({ default_company_id: null }).eq('default_company_id', id);
+
     const { error } = await client.from('companies').delete().eq('id', id);
     if (error) throw new Error(error.message);
 
