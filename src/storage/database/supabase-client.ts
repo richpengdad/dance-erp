@@ -2,6 +2,39 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { execSync } from 'child_process';
 import { getReportBuffer, createWrappedFetch } from 'coze-coding-dev-sdk';
 
+/**
+ * 路径重写 fetch：将 Supabase 客户端的 /rest/v1/ 前缀移除，
+ * 使其兼容本地 PostgREST（PostgREST 在根路径提供服务）。
+ * 仅在本地 PostgREST 模式下生效，Supabase 云端模式保持原样。
+ * 如果传入 baseFetch（如 coze 报告 fetch），则在路径重写后委托给它执行。
+ */
+function createPathRewriteFetch(supabaseUrl: string, baseFetch?: typeof fetch): typeof fetch {
+  // 检测是否为本地 PostgREST 模式（非 Supabase 云端）
+  const isLocalPostgREST = supabaseUrl.includes('postgrest') ||
+                           supabaseUrl.includes('127.0.0.1') ||
+                           (supabaseUrl.includes('localhost') && !supabaseUrl.includes('.supabase.'));
+
+  return async (input: RequestInfo | URL, init?: RequestInit) => {
+    let url: string;
+    if (typeof input === 'string') {
+      url = input;
+    } else if (input instanceof URL) {
+      url = input.toString();
+    } else {
+      url = input.url;
+    }
+
+    // 仅对本地 PostgREST 重写路径（移除 /rest/v1/ 前缀）
+    // Supabase 云端 URL 保持原样
+    if (isLocalPostgREST && url.includes('/rest/v1/')) {
+      url = url.replace('/rest/v1/', '/');
+    }
+
+    const fetchFn = baseFetch || fetch;
+    return fetchFn(url, init);
+  };
+}
+
 let envLoaded = false;
 
 interface SupabaseCredentials {
@@ -104,14 +137,19 @@ function getSupabaseClient(token?: string): SupabaseClient {
   if (token) {
     globalOptions.headers = { Authorization: `Bearer ${token}` };
   }
+
+  // 构建路径重写 fetch（PostgREST 兼容）
+  // 优先组合 coze 报告 fetch，如果没有则使用原生 fetch
+  let baseFetch: typeof fetch | undefined;
   try {
     const buffer = getReportBuffer();
     if (buffer) {
-      globalOptions.fetch = createWrappedFetch(buffer, 'supabase');
+      baseFetch = createWrappedFetch(buffer, 'supabase');
     }
   } catch {
     // Silent — reporting setup failure should not block client creation
   }
+  globalOptions.fetch = createPathRewriteFetch(url, baseFetch);
 
   return createClient(url, key, {
     global: globalOptions,

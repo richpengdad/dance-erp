@@ -56,25 +56,27 @@ if [ ! -f .env ]; then
 # === 应用 ===
 APP_PORT=5000
 
-# === 数据库 (本地模式) ===
+# === 数据库 (本地 PostgreSQL) ===
 DB_NAME=dance_erp
 DB_USER=erp_admin
 DB_PASSWORD=ChangeThisInProduction
 DB_PORT=5432
 
+# === PostgREST (Supabase 兼容 REST API - 本地模式) ===
+JWT_SECRET=dance-erp-postgrest-jwt-secret-2024-secure
+SUPABASE_ANON_KEY=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6ImRhbmNlLWVycCIsImlhdCI6MTc4ODQyNzM0OCwiZXhwIjoxODkzNDU2MDAwfQ.rpct-RfhhlU-zOVITKEQOtaPH7lnUHtBTocTpMd1gZo
+SUPABASE_SERVICE_ROLE_KEY=eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoiZGFuY2UtZXJwIiwiaWF0IjoxNzg4NDI3MzQ4LCJleHAiOjE4OTM0NTYwMDB9.20SvCgvMkAdBhXFU3XXyWAgy8D6hmCtVNrTC1APVSpY
+
 # === Redis ===
 REDIS_PORT=6379
-
-# === Supabase (云端模式) ===
-SUPABASE_URL=
-SUPABASE_SERVICE_ROLE_KEY=
 
 # === 中台 API ===
 MID_PLATFORM_API_URL=
 MID_PLATFORM_API_TOKEN=
 ENVEOF
-    log_warn ".env 文件已创建，请编辑后重新运行: vim .env"
-    log_info "必填项: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (云端模式)"
+    log_warn ".env 文件已创建，请修改 DB_PASSWORD 后重新运行"
+    log_info "必填项: DB_PASSWORD (数据库密码)"
+    log_info "编辑命令: vim .env"
     exit 0
 fi
 log_ok ".env 文件存在"

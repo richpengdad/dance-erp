@@ -19,8 +19,8 @@ services:
     environment:
       - NODE_ENV=production
       - NEXT_TELEMETRY_DISABLED=1
-      # Supabase 配置 - 代码使用 COZE_ 前缀环境变量
-      - COZE_SUPABASE_URL=${SUPABASE_URL}
+      # 数据库连接（本地 PostgreSQL + PostgREST 模式）
+      - COZE_SUPABASE_URL=http://postgrest:3000
       - COZE_SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
       - COZE_SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
       # 中台 API
@@ -31,6 +31,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      postgrest:
+        condition: service_started
     networks:
       - erp-network
     healthcheck:
@@ -58,7 +60,7 @@ services:
       timeout: 5s
       retries: 5
 
-  # ---- PostgreSQL 数据库 (本地部署模式, 若使用 Supabase 云端可注释掉) ----
+  # ---- PostgreSQL 数据库 (本地) ----
   postgres:
     image: postgres:16-alpine
     container_name: dance-erp-postgres
@@ -79,6 +81,53 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ---- PostgREST (Supabase 兼容 REST API 引擎) ----
+  # 将本地 PostgreSQL 包装为 Supabase 兼容的 REST API
+  # 应用代码通过 Supabase 客户端连接此服务，无需修改任何 API 路由代码
+  postgrest:
+    image: postgrest/postgrest:12
+    container_name: dance-erp-postgrest
+    restart: unless-stopped
+    environment:
+      # 使用 postgrest_auth 专用角色连接（固定密码，避免用户密码 URL 编码问题）
+      - PGRST_DB_URI=postgres://postgrest_auth:postgrest_local_2024@postgres:5432/${DB_NAME:-dance_erp}
+      - PGRST_JWT_SECRET=${JWT_SECRET}
+      - PGRST_DB_ANON_ROLE=anon
+      - PGRST_DB_SCHEMA=public
+      - PGRST_SERVER_PORT=3000
+      - PGRST_DB_POOL=10
+      - PGRST_MAX_ROWS=10000
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    networks:
+      - erp-network
+
+  # ---- 数据库角色初始化 (一次性执行) ----
+  # 创建 PostgREST 所需的 anon / service_role 角色和表权限
+  # 可安全重复执行（使用 IF NOT EXISTS 逻辑）
+  db-init:
+    image: postgres:16-alpine
+    container_name: dance-erp-db-init
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      - PGPASSWORD=${DB_PASSWORD:-ChangeThisInProduction}
+    volumes:
+      - ./scripts/init-postgrest.sql:/init.sql
+    command: >
+      sh -c "
+        echo 'Waiting for PostgreSQL...' &&
+        until pg_isready -h postgres -U ${DB_USER:-erp_admin} -d ${DB_NAME:-dance_erp}; do sleep 1; done &&
+        echo 'PostgreSQL ready. Executing PostgREST role init...' &&
+        psql -h postgres -U ${DB_USER:-erp_admin} -d ${DB_NAME:-dance_erp} -f /init.sql &&
+        echo 'PostgREST roles initialized successfully.'
+      "
+    networks:
+      - erp-network
+    restart: "no"
 
 volumes:
   redis-data:
