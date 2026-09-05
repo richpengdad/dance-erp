@@ -76,8 +76,11 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const { id } = await params;
 
     // Cascade delete related records (no FK constraints, manual cleanup)
-    await client.from('store_products').delete().in('store_id',
-      (await client.from('stores').select('id').eq('company_id', id)).data?.map((s: { id: string }) => s.id) || []);
+    // Get store IDs first for cleanup
+    const storeIds = (await client.from('stores').select('id').eq('company_id', id)).data?.map((s: { id: string }) => s.id) || [];
+
+    await client.from('store_products').delete().in('store_id', storeIds);
+    await client.from('user_stores').delete().in('store_id', storeIds);
     await client.from('stores').delete().eq('company_id', id);
     await client.from('products').delete().eq('company_id', id);
     await client.from('brands').delete().eq('company_id', id);
@@ -86,8 +89,6 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     await client.from('role_menus').delete().in('role_id',
       (await client.from('roles').select('id').eq('company_id', id)).data?.map((r: { id: string }) => r.id) || []);
     await client.from('roles').delete().eq('company_id', id);
-    await client.from('user_companies').delete().eq('company_id', id);
-    await client.from('sys_users').update({ default_company_id: null }).eq('default_company_id', id);
 
     const { error } = await client.from('companies').delete().eq('id', id);
     if (error) throw new Error(error.message);

@@ -47,28 +47,25 @@ export const sysUsers = pgTable("sys_users", {
   phone: varchar("phone", { length: 50 }),
   display_name: varchar("display_name", { length: 100 }).notNull(),
   password_hash: varchar("password_hash", { length: 255 }),
-  default_company_id: varchar("default_company_id", { length: 36 }),
   is_active: boolean("is_active").default(true).notNull(),
   last_login_at: timestamp("last_login_at", { withTimezone: true }),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index("sys_users_username_idx").on(table.username),
-  index("sys_users_default_company_idx").on(table.default_company_id),
   index("sys_users_is_active_idx").on(table.is_active),
 ]);
 
-// 用户-公司关联表
-export const userCompanies = pgTable("user_companies", {
+// 用户-店铺关联表（数据权限基于店铺）
+export const userStores = pgTable("user_stores", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   user_id: varchar("user_id", { length: 36 }).notNull(),
-  company_id: varchar("company_id", { length: 36 }).notNull(),
-  is_default: boolean("is_default").default(false).notNull(),
+  store_id: varchar("store_id", { length: 36 }).notNull(),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  unique("user_companies_user_company_uk").on(table.user_id, table.company_id),
-  index("user_companies_user_id_idx").on(table.user_id),
-  index("user_companies_company_id_idx").on(table.company_id),
+  unique("user_stores_user_store_uk").on(table.user_id, table.store_id),
+  index("user_stores_user_id_idx").on(table.user_id),
+  index("user_stores_store_id_idx").on(table.store_id),
 ]);
 
 // 角色

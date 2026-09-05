@@ -67,12 +67,12 @@ export default function LoginPage() {
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor="username">用户名 / 邮箱</Label>
+              <Label htmlFor="username">登陆名 / 邮箱</Label>
               <Input
                 id="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="请输入用户名或邮箱"
+                placeholder="请输入登陆名或邮箱"
                 required
                 autoFocus
               />

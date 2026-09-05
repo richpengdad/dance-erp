@@ -8,13 +8,10 @@ export async function GET(request: Request) {
     const params = getQueryParams(request);
     const offset = (params.page - 1) * params.pageSize;
 
-    let query = client.from('sys_users').select('*, user_companies(company_id, is_default, companies(id, name, code)), user_roles(role_id, roles(id, name, code))', { count: 'exact' });
+    let query = client.from('sys_users').select('*, user_stores(store_id, stores(id, name, company_id, companies(id, name, code))), user_roles(role_id, roles(id, name, code))', { count: 'exact' });
 
     if (params.search) {
       query = query.or(`username.ilike.%${params.search}%,display_name.ilike.%${params.search}%,email.ilike.%${params.search}%`);
-    }
-    if (params.companyId) {
-      query = query.eq('default_company_id', params.companyId);
     }
     if (params.status === 'active') query = query.eq('is_active', true);
     if (params.status === 'inactive') query = query.eq('is_active', false);
@@ -36,7 +33,7 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     if (!body.username || !body.display_name) {
-      return fail('用户名和显示名为必填项');
+      return fail('登陆名和员工姓名为必填项');
     }
 
     // Create user
@@ -45,30 +42,21 @@ export async function POST(request: Request) {
       email: body.email || null,
       phone: body.phone || null,
       display_name: body.display_name,
-      default_company_id: body.default_company_id || null,
       is_active: body.is_active ?? true,
     }).select();
 
     if (userError) {
-      if (userError.code === '23505') return fail('用户名已存在');
+      if (userError.code === '23505') return fail('登陆名已存在');
       throw new Error(userError.message);
     }
 
     const userId = userData[0].id;
 
-    // Associate companies
-    const companyIds: string[] = body.company_ids || [];
-    if (body.default_company_id && !companyIds.includes(body.default_company_id)) {
-      companyIds.push(body.default_company_id);
-    }
-
-    if (companyIds.length > 0) {
-      const records = companyIds.map((cid) => ({
-        user_id: userId,
-        company_id: cid,
-        is_default: cid === body.default_company_id,
-      }));
-      const { error: assocError } = await client.from('user_companies').insert(records);
+    // Associate stores
+    const storeIds: string[] = body.store_ids || [];
+    if (storeIds.length > 0) {
+      const records = storeIds.map((sid: string) => ({ user_id: userId, store_id: sid }));
+      const { error: assocError } = await client.from('user_stores').insert(records);
       if (assocError) throw new Error(assocError.message);
     }
 

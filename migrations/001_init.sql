@@ -52,7 +52,6 @@ CREATE TABLE IF NOT EXISTS sys_users (
     display_name VARCHAR(100) NOT NULL,
     password_hash VARCHAR(255),
     avatar      TEXT,
-    default_company_id VARCHAR(36),
     status      VARCHAR(20) NOT NULL DEFAULT 'active',
     last_login_at TIMESTAMPTZ,
     is_active   BOOLEAN NOT NULL DEFAULT true,
@@ -60,14 +59,13 @@ CREATE TABLE IF NOT EXISTS sys_users (
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 1.4 用户-公司关联 (多主体)
-CREATE TABLE IF NOT EXISTS user_companies (
+-- 1.4 用户-店铺关联 (数据权限基于店铺)
+CREATE TABLE IF NOT EXISTS user_stores (
     id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     VARCHAR(36) NOT NULL,
-    company_id  VARCHAR(36) NOT NULL,
-    is_default  BOOLEAN NOT NULL DEFAULT false,
+    store_id    VARCHAR(36) NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE(user_id, company_id)
+    UNIQUE(user_id, store_id)
 );
 
 -- 1.5 角色
@@ -343,13 +341,9 @@ VALUES ('r-admin', '超级管理员', 'super_admin', NULL, 'all', '系统超级�
 ON CONFLICT (code) DO NOTHING;
 
 -- 默认用户
-INSERT INTO sys_users (id, username, email, display_name, default_company_id, is_active)
-VALUES ('u-admin', 'admin', 'admin@example.com', '超级管理员', 'c-default', true)
+INSERT INTO sys_users (id, username, email, display_name, is_active)
+VALUES ('u-admin', 'admin', 'admin@example.com', '超级管理员', true)
 ON CONFLICT (username) DO NOTHING;
-
-INSERT INTO user_companies (user_id, company_id, is_default)
-VALUES ('u-admin', 'c-default', true)
-ON CONFLICT DO NOTHING;
 
 INSERT INTO user_roles (user_id, role_id)
 VALUES ('u-admin', 'r-admin')

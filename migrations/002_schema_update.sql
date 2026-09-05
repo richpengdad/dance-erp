@@ -1,10 +1,10 @@
--- 002_remove_fk_constraints.sql
--- 增量迁移：移除所有外键约束 + 更新公司主体字段
+-- 002_schema_update.sql
+-- 增量迁移：移除外键约束 + 更新公司主体字段 + 用户-店铺关联表重构
 -- 安全可重复执行
 
 BEGIN;
 
--- ==================== 1. 移除所有外键约束 ====================
+-- ==================== 1. 移除外键约束 ====================
 ALTER TABLE brands DROP CONSTRAINT IF EXISTS brands_company_id_companies_id_fk;
 ALTER TABLE materials DROP CONSTRAINT IF EXISTS materials_product_id_products_id_fk;
 ALTER TABLE materials DROP CONSTRAINT IF EXISTS materials_brand_id_brands_id_fk;
@@ -37,8 +37,43 @@ ALTER TABLE companies DROP COLUMN IF EXISTS contact_person;
 ALTER TABLE companies DROP COLUMN IF EXISTS contact_phone;
 ALTER TABLE companies DROP COLUMN IF EXISTS address;
 
--- ==================== 3. 重新授权 PostgREST 角色 ====================
-GRANT ALL ON companies, brands, sys_users, user_companies, roles, menus, role_menus, user_roles TO postgrest_auth;
+-- ==================== 3. 用户-店铺关联表重构 ====================
+-- 3.1 创建 user_stores 表（如不存在）
+CREATE TABLE IF NOT EXISTS user_stores (
+    id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     VARCHAR(36) NOT NULL,
+    store_id    VARCHAR(36) NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, store_id)
+);
+
+-- 3.2 从 user_companies 迁移数据到 user_stores（仅在 user_companies 表存在且 user_stores 为空时执行）
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user_companies')
+       AND NOT EXISTS (SELECT 1 FROM user_stores) THEN
+        -- 通过 user_companies -> company_id -> stores 关联，将用户迁移到对应公司的店铺
+        INSERT INTO user_stores (user_id, store_id)
+        SELECT DISTINCT uc.user_id, s.id
+        FROM user_companies uc
+        JOIN stores s ON s.company_id = uc.company_id
+        WHERE s.id IS NOT NULL
+        ON CONFLICT DO NOTHING;
+    END IF;
+END $$;
+
+-- 3.3 移除 sys_users.default_company_id 列（如存在）
+ALTER TABLE sys_users DROP COLUMN IF EXISTS default_company_id;
+
+-- 3.4 删除旧的 user_companies 表（数据已迁移）
+DROP TABLE IF EXISTS user_companies;
+
+-- ==================== 4. 更新店铺字段 ====================
+-- 移除 store_code NOT NULL 约束
+ALTER TABLE stores ALTER COLUMN store_code DROP NOT NULL;
+
+-- ==================== 5. 重新授权 PostgREST 角色 ====================
+GRANT ALL ON companies, brands, sys_users, user_stores, roles, menus, role_menus, user_roles TO postgrest_auth;
 GRANT ALL ON platforms, stores, products, store_products TO postgrest_auth;
 GRANT ALL ON currencies, exchange_rates, materials, pricing_rules, price_simulations TO postgrest_auth;
 GRANT ALL ON health_check TO postgrest_auth;

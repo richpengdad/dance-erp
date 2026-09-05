@@ -33,20 +33,24 @@ export interface SysUser {
   email: string | null;
   phone: string | null;
   display_name: string;
-  default_company_id: string | null;
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
   updated_at: string;
-  companies?: Company[];
-  roles?: Role[];
+  user_stores?: Array<{
+    store_id: string;
+    stores?: Store;
+  }>;
+  user_roles?: Array<{
+    role_id: string;
+    roles?: Role;
+  }>;
 }
 
-export interface UserCompany {
+export interface UserStore {
   id: string;
   user_id: string;
-  company_id: string;
-  is_default: boolean;
+  store_id: string;
   created_at: string;
 }
 
@@ -55,7 +59,7 @@ export interface Role {
   name: string;
   code: string;
   company_id: string | null;
-  data_scope: 'self' | 'company' | 'all';
+  data_scope: 'self' | 'store' | 'all';
   description: string | null;
   is_active: boolean;
   created_at: string;

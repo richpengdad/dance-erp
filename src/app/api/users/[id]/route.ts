@@ -8,7 +8,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const { data, error } = await client.from('sys_users')
-      .select('*, user_companies(company_id, is_default, companies(id, name, code)), user_roles(role_id, roles(id, name, code))')
+      .select('*, user_stores(store_id, stores(id, name, company_id, companies(id, name, code))), user_roles(role_id, roles(id, name, code))')
       .eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return fail('用户不存在', 404);
@@ -30,27 +30,22 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.email !== undefined) updateData.email = body.email;
     if (body.phone !== undefined) updateData.phone = body.phone;
     if (body.display_name !== undefined) updateData.display_name = body.display_name;
-    if (body.default_company_id !== undefined) updateData.default_company_id = body.default_company_id;
     if (body.is_active !== undefined) updateData.is_active = body.is_active;
 
     const { data, error } = await client.from('sys_users').update(updateData).eq('id', id).select();
     if (error) {
-      if (error.code === '23505') return fail('用户名已存在');
+      if (error.code === '23505') return fail('登陆名已存在');
       throw new Error(error.message);
     }
     if (!data?.length) return fail('用户不存在', 404);
 
-    // Update company associations
-    if (body.company_ids !== undefined) {
-      await client.from('user_companies').delete().eq('user_id', id);
-      const companyIds: string[] = body.company_ids;
-      if (companyIds.length > 0) {
-        const records = companyIds.map((cid: string) => ({
-          user_id: id,
-          company_id: cid,
-          is_default: cid === body.default_company_id,
-        }));
-        await client.from('user_companies').insert(records);
+    // Update store associations
+    if (body.store_ids !== undefined) {
+      await client.from('user_stores').delete().eq('user_id', id);
+      const storeIds: string[] = body.store_ids;
+      if (storeIds.length > 0) {
+        const records = storeIds.map((sid: string) => ({ user_id: id, store_id: sid }));
+        await client.from('user_stores').insert(records);
       }
     }
 
@@ -91,8 +86,8 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
-    // Cascade: delete user relations
-    await client.from('user_companies').delete().eq('user_id', id);
+    // Cascade: delete user relations (FK CASCADE handles this, but explicit for safety)
+    await client.from('user_stores').delete().eq('user_id', id);
     await client.from('user_roles').delete().eq('user_id', id);
 
     const { error } = await client.from('sys_users').delete().eq('id', id);

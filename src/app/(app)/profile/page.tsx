@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { User, Lock, Save, Shield } from 'lucide-react';
+import { User, Lock, Save, Shield, Store } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,10 +18,14 @@ interface UserProfile {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
-  user_companies?: Array<{
-    company_id: string;
-    is_default: boolean;
-    companies: { id: string; code: string; name: string };
+  user_stores?: Array<{
+    store_id: string;
+    stores: {
+      id: string;
+      name: string;
+      platforms: { id: string; name: string; icon?: string | null };
+      companies: { id: string; name: string };
+    };
   }>;
 }
 
@@ -110,8 +114,12 @@ export default function ProfilePage() {
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <Label className="text-muted-foreground">用户名</Label>
+            <Label className="text-muted-foreground">登陆名</Label>
             <p className="font-medium mt-1">{profile?.username}</p>
+          </div>
+          <div>
+            <Label className="text-muted-foreground">员工姓名</Label>
+            <p className="font-medium mt-1">{profile?.display_name || '-'}</p>
           </div>
           <div>
             <Label className="text-muted-foreground">账户状态</Label>
@@ -142,13 +150,13 @@ export default function ProfilePage() {
           <CardTitle className="flex items-center gap-2 text-base">
             <User className="h-4 w-4" /> 修改个人信息
           </CardTitle>
-          <CardDescription>更新显示名称、邮箱和手机号</CardDescription>
+          <CardDescription>更新员工姓名、邮箱和手机号</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="displayName">显示名称</Label>
-              <Input id="displayName" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="请输入显示名称" />
+              <Label htmlFor="displayName">员工姓名</Label>
+              <Input id="displayName" value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder="请输入员工姓名" />
             </div>
             <div className="space-y-2">
               <Label htmlFor="email">邮箱</Label>
@@ -213,22 +221,22 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      {/* Associated Companies */}
-      {profile?.user_companies && profile.user_companies.length > 0 && (
+      {/* Associated Stores */}
+      {profile?.user_stores && profile.user_stores.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">关联公司主体</CardTitle>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Store className="h-4 w-4" /> 关联店铺
+            </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {profile.user_companies.map((uc) => (
-              <div key={uc.company_id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
-                <div>
-                  <span className="font-medium">{uc.companies.name}</span>
-                  <span className="ml-2 text-muted-foreground">{uc.companies.code}</span>
+            {profile.user_stores.map((us) => (
+              <div key={us.store_id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="font-medium">{us.stores.name}</span>
+                  <span className="text-muted-foreground">{us.stores.platforms?.name}</span>
                 </div>
-                {uc.is_default && (
-                  <span className="rounded bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">默认</span>
-                )}
+                <span className="text-muted-foreground">{us.stores.companies?.name}</span>
               </div>
             ))}
           </CardContent>

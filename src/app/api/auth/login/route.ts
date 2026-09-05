@@ -8,25 +8,23 @@ export async function POST(request: Request) {
     const { username, password } = body;
 
     if (!username || !password) {
-      return fail('用户名和密码为必填项');
+      return fail('登陆名和密码为必填项');
     }
 
     // Query user by username or email
     const { data: user, error } = await client
       .from('sys_users')
-      .select('id, username, email, display_name, default_company_id, is_active, password_hash')
+      .select('id, username, email, display_name, is_active, password_hash')
       .or(`username.eq.${username},email.eq.${username}`)
       .maybeSingle();
 
     if (error) throw new Error(error.message);
-    if (!user) return fail('用户名或密码错误', 401);
+    if (!user) return fail('登陆名或密码错误', 401);
     if (!user.is_active) return fail('账号已停用，请联系管理员', 403);
 
-    // Verify password (simple comparison - in production use bcrypt)
-    // For demo: if password_hash is null, accept any password
-    // If password_hash exists, compare directly (should use bcrypt in production)
+    // Verify password
     if (user.password_hash && user.password_hash !== password) {
-      return fail('用户名或密码错误', 401);
+      return fail('登陆名或密码错误', 401);
     }
 
     // Update last login time
@@ -35,10 +33,10 @@ export async function POST(request: Request) {
       .update({ last_login_at: new Date().toISOString() })
       .eq('id', user.id);
 
-    // Get user's companies
-    const { data: userCompanies } = await client
-      .from('user_companies')
-      .select('company_id, is_default, companies(id, code, name)')
+    // Get user's stores (with company info as store attribute)
+    const { data: userStores } = await client
+      .from('user_stores')
+      .select('store_id, stores(id, name, company_id, companies(id, code, name))')
       .eq('user_id', user.id);
 
     // Get user's roles
@@ -53,9 +51,8 @@ export async function POST(request: Request) {
         username: user.username,
         email: user.email,
         display_name: user.display_name,
-        default_company_id: user.default_company_id,
       },
-      companies: userCompanies || [],
+      stores: userStores || [],
       roles: userRoles || [],
     }, '登录成功');
   } catch (e) {

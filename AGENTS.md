@@ -72,8 +72,8 @@
 |------|------|---------|
 | companies | 公司主体 | brands, stores, pricing_rules |
 | brands | 品牌 | companies (多对一) |
-| sys_users | 用户 | user_companies (多对多公司) |
-| user_companies | 用户-公司关联 | is_default 标记默认公司 |
+| sys_users | 用户 | user_stores (多对多店铺) |
+| user_stores | 用户-店铺关联 | 数据权限基于店铺 |
 | roles | 角色 | company_id (数据隔离) |
 | role_menus | 角色-菜单 | RBAC 菜单权限 |
 | user_roles | 用户-角色 | RBAC 用户权限 |
