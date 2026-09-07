@@ -72,7 +72,7 @@ export async function GET(request: Request) {
       };
     });
 
-    return ok(paginate(enriched, count || 0, page, pageSize));
+    return paginate(enriched as StoreProduct[], count || 0, page, pageSize);
   } catch (e) {
     return fail((e as Error).message);
   }
