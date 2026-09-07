@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const params = getQueryParams(request);
     const offset = (params.page - 1) * params.pageSize;
 
-    let query = client.from('store_products').select('*, stores(id, name, store_code, platforms(id, name, icon)), products(id, sku, name, name_en, cost_price, cost_currency, images)', { count: 'exact' });
+    let query = client.from('store_products').select('*, store:stores(id, name, store_code, platform:platforms(id, name, icon)), product:products(id, sku, name, name_en, cost_price, cost_currency, images)', { count: 'exact' });
 
     if (params.companyId) query = query.eq('stores.company_id', params.companyId);
     if (params.status) query = query.eq('status', params.status);

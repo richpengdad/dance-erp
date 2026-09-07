@@ -123,7 +123,7 @@ export default function UsersPage() {
               <Td>{u.phone || '-'}</Td>
               <Td className="max-w-xs">
                 <div className="flex flex-wrap gap-1">
-                  {userStores.map((us) => us.stores?.name).filter(Boolean).map((name, i) => (
+                  {userStores.map((us) => us.store?.name).filter(Boolean).map((name, i) => (
                     <Badge key={i} variant="secondary" className="text-xs">{name}</Badge>
                   ))}
                   {userStores.length === 0 && <span className="text-muted-foreground">-</span>}
@@ -131,7 +131,7 @@ export default function UsersPage() {
               </Td>
               <Td className="max-w-xs">
                 <div className="flex flex-wrap gap-1">
-                  {userRoles.map((ur) => ur.roles?.name).filter(Boolean).map((name, i) => (
+                  {userRoles.map((ur) => ur.role?.name).filter(Boolean).map((name, i) => (
                     <Badge key={i} variant="outline" className="text-xs">{name}</Badge>
                   ))}
                   {userRoles.length === 0 && <span className="text-muted-foreground">-</span>}

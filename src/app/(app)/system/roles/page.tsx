@@ -134,7 +134,7 @@ export default function RolesPage() {
             <Td className="font-medium"><Shield className="inline mr-1.5 h-3.5 w-3.5 text-muted-foreground" />{r.name}</Td>
             <Td className="font-mono text-xs">{r.code}</Td>
             <Td>{dataScopes.find((d) => d.value === r.data_scope)?.label || r.data_scope}</Td>
-            <Td>{r.company_id ? (r as Role & { companies?: Company }).companies?.name || '-' : '全局'}</Td>
+            <Td>{r.company_id ? (r as Role & { company?: Company }).company?.name || r.company_id : '全局'}</Td>
             <Td><StatusBadge active={r.is_active} /></Td>
             <Td className="text-right">
               <div className="flex items-center justify-end gap-1">

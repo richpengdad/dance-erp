@@ -20,11 +20,11 @@ interface UserProfile {
   created_at: string;
   user_stores?: Array<{
     store_id: string;
-    stores: {
+    store?: {
       id: string;
       name: string;
-      platforms: { id: string; name: string; icon?: string | null };
-      companies: { id: string; name: string };
+      platform?: { id: string; name: string; icon?: string | null };
+      company?: { id: string; name: string };
     };
   }>;
 }
@@ -233,10 +233,10 @@ export default function ProfilePage() {
             {profile.user_stores.map((us) => (
               <div key={us.store_id} className="flex items-center justify-between rounded-lg border px-3 py-2 text-sm">
                 <div className="flex items-center gap-2">
-                  <span className="font-medium">{us.stores.name}</span>
-                  <span className="text-muted-foreground">{us.stores.platforms?.name}</span>
+                  <span className="font-medium">{us.store?.name}</span>
+                  <span className="text-muted-foreground">{us.store?.platform?.name}</span>
                 </div>
-                <span className="text-muted-foreground">{us.stores.companies?.name}</span>
+                <span className="text-muted-foreground">{us.store?.company?.name}</span>
               </div>
             ))}
           </CardContent>

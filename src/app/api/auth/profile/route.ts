@@ -13,7 +13,7 @@ export async function GET() {
         is_active, last_login_at, created_at, updated_at,
         user_stores (
           store_id,
-          stores ( id, name, platform_id, platforms ( id, name, icon ), companies ( id, code, name ) )
+          store:stores ( id, name, platform_id, platform:platforms ( id, name, icon ), company:companies ( id, code, name ) )
         )
       `)
       .eq('id', 'u-admin')

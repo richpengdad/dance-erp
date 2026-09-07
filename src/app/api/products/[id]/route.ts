@@ -8,7 +8,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const { data, error } = await client.from('products')
-      .select('*, brands(id, name), companies(id, name, code)')
+      .select('*, brand:brands(id, name), company:companies(id, name, code)')
       .eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return fail('产品不存在', 404);

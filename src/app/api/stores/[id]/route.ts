@@ -20,7 +20,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const { data, error } = await client.from('stores')
-      .select('*, companies(id, name, code), brands(id, name), platforms(id, name, code, icon)')
+      .select('*, company:companies(id, name, code), brand:brands(id, name), platform:platforms(id, name, code, icon)')
       .eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return fail('店铺不存在', 404);
@@ -42,7 +42,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.name !== undefined) updateData.name = body.name;
     if (body.store_code !== undefined) updateData.store_code = body.store_code;
     if (body.company_id !== undefined) updateData.company_id = body.company_id;
-    if (body.brand_id !== undefined) updateData.brand_id = body.brand_id;
+    if (body.brand_id !== undefined) updateData.brand_id = body.brand_id || null;
     if (body.platform_id !== undefined) updateData.platform_id = body.platform_id;
     if (body.operator_ids !== undefined) updateData.operator_ids = body.operator_ids;
     if (body.status !== undefined) updateData.status = body.status;

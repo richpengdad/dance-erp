@@ -12,7 +12,7 @@ export async function GET() {
       client.from('platforms').select('id, name, code, is_active').eq('is_active', true).order('sort_order'),
       client.from('currencies').select('id, code, name, symbol, is_active').eq('is_active', true).order('sort_order'),
       client.from('roles').select('id, name, code, is_active').eq('is_active', true).order('name'),
-      client.from('stores').select('id, name, company_id, status, companies(id, name, code)').order('name'),
+      client.from('stores').select('id, name, company_id, status, company:companies(id, name, code)').order('name'),
     ]);
 
     if (companiesRes.error) throw new Error(companiesRes.error.message);

@@ -8,7 +8,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const { id } = await params;
 
     const { data, error } = await client.from('sys_users')
-      .select('*, user_stores(store_id, stores(id, name, company_id, companies(id, name, code))), user_roles(role_id, roles(id, name, code))')
+      .select('*, user_stores(store_id, store:stores(id, name, company_id, company:companies(id, name, code))), user_roles(role_id, role:roles(id, name, code))')
       .eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return fail('用户不存在', 404);

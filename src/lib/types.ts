@@ -39,11 +39,11 @@ export interface SysUser {
   updated_at: string;
   user_stores?: Array<{
     store_id: string;
-    stores?: Store;
+    store?: Store;
   }>;
   user_roles?: Array<{
     role_id: string;
-    roles?: Role;
+    role?: Role;
   }>;
 }
 

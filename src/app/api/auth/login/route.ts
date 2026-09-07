@@ -36,7 +36,7 @@ export async function POST(request: Request) {
     // Get user's stores (with company info as store attribute)
     const { data: userStores } = await client
       .from('user_stores')
-      .select('store_id, stores(id, name, company_id, companies(id, code, name))')
+      .select('store_id, store:stores(id, name, company_id, company:companies(id, code, name))')
       .eq('user_id', user.id);
 
     // Get user's roles

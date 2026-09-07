@@ -7,7 +7,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     const client = getSupabaseClient();
     const { id } = await params;
 
-    const { data, error } = await client.from('roles').select('*, companies(id, name, code)').eq('id', id).maybeSingle();
+    const { data, error } = await client.from('roles').select('*, company:companies(id, name, code)').eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) return fail('角色不存在', 404);
 

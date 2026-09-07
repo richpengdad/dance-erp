@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     const params = getQueryParams(request);
     const offset = (params.page - 1) * params.pageSize;
 
-    let query = client.from('pricing_rules').select('*, companies(id, name), brands(id, name), platforms(id, name, code)', { count: 'exact' });
+    let query = client.from('pricing_rules').select('*, company:companies(id, name), brand:brands(id, name), platform:platforms(id, name, code)', { count: 'exact' });
 
     if (params.search) {
       query = query.or(`name.ilike.%${params.search}%`);
