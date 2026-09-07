@@ -142,6 +142,30 @@ export interface Product {
   company?: Company;
 }
 
+export interface ProductVariant {
+  id: string;
+  product_id: string;
+  sku: string;
+  name: string | null;
+  attributes: Record<string, unknown> | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ShopProductVariant {
+  id: string;
+  store_product_id: string;
+  product_variant_id: string;
+  shop_sku: string | null;
+  sale_price: string | null;
+  original_price: string | null;
+  status: 'pending' | 'listed' | 'unlisted';
+  created_at: string;
+  updated_at: string;
+  product_variant?: ProductVariant;
+}
+
 export interface StoreProduct {
   id: string;
   store_id: string;
@@ -160,6 +184,10 @@ export interface StoreProduct {
   updated_at: string;
   store?: Store;
   product?: Product;
+  shop_product_variants?: ShopProductVariant[];
+  isEditable?: boolean;
+  variant_count?: number;
+  price_range?: string | null;
 }
 
 export interface Currency {

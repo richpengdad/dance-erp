@@ -227,6 +227,37 @@ export const storeProducts = pgTable("store_products", {
   index("store_products_status_idx").on(table.status),
 ]);
 
+// 产品规格
+export const productVariants = pgTable("product_variants", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  product_id: varchar("product_id", { length: 36 }).notNull(),
+  sku: varchar("sku", { length: 100 }).notNull(),
+  name: varchar("name", { length: 200 }),
+  attributes: jsonb("attributes"),
+  is_active: boolean("is_active").default(true).notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("product_variants_product_id_idx").on(table.product_id),
+]);
+
+// 店铺产品规格
+export const shopProductVariants = pgTable("shop_product_variants", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  store_product_id: varchar("store_product_id", { length: 36 }).notNull(),
+  product_variant_id: varchar("product_variant_id", { length: 36 }).notNull(),
+  shop_sku: varchar("shop_sku", { length: 200 }),
+  sale_price: numeric("sale_price", { precision: 12, scale: 2 }),
+  original_price: numeric("original_price", { precision: 12, scale: 2 }),
+  status: varchar("status", { length: 20 }).default("pending").notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("shop_product_variants_store_product_id_idx").on(table.store_product_id),
+  index("shop_product_variants_product_variant_id_idx").on(table.product_variant_id),
+  index("shop_product_variants_status_idx").on(table.status),
+]);
+
 // 币种
 export const currencies = pgTable("currencies", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),

@@ -218,6 +218,38 @@ CREATE INDEX IF NOT EXISTS idx_store_products_store ON store_products(store_id);
 CREATE INDEX IF NOT EXISTS idx_store_products_product ON store_products(product_id);
 CREATE INDEX IF NOT EXISTS idx_store_products_status ON store_products(listing_status);
 
+-- 3.2.1 产品规格
+CREATE TABLE IF NOT EXISTS product_variants (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id      VARCHAR(36) NOT NULL,
+    sku             VARCHAR(100) NOT NULL,
+    name            VARCHAR(200),
+    attributes      JSONB DEFAULT '{}',
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants(product_id);
+
+-- 3.2.2 店铺产品规格
+CREATE TABLE IF NOT EXISTS shop_product_variants (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    store_product_id VARCHAR(36) NOT NULL,
+    product_variant_id VARCHAR(36) NOT NULL,
+    shop_sku        VARCHAR(200),
+    sale_price      DECIMAL(12,2),
+    original_price  DECIMAL(12,2),
+    status          VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (store_product_id) REFERENCES store_products(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_shop_pv_store_product ON shop_product_variants(store_product_id);
+CREATE INDEX IF NOT EXISTS idx_shop_pv_variant ON shop_product_variants(product_variant_id);
+CREATE INDEX IF NOT EXISTS idx_shop_pv_status ON shop_product_variants(status);
+
 -- 3.3 币种
 CREATE TABLE IF NOT EXISTS currencies (
     id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),

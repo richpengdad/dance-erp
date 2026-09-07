@@ -27,7 +27,14 @@ export function useApiList<T>(
           query.set(key, String(value));
         }
       }
-      const res = await fetch(`${endpoint}?${query.toString()}`);
+      const res = await fetch(`${endpoint}?${query.toString()}`, {
+        headers: (() => {
+          const h: Record<string, string> = {};
+          const uid = getUserIdFromStorage();
+          if (uid) h['x-user-id'] = uid;
+          return h;
+        })(),
+      });
       const json: ApiResponse<PaginatedData<T>> = await res.json();
       if (json.success && json.data) {
         setData(json.data.items);
@@ -51,6 +58,18 @@ export function useApiList<T>(
   return { data, total, loading, error, page, pageSize, setPage, refresh, fetchData };
 }
 
+export function getUserIdFromStorage(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = localStorage.getItem('erp_user');
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return parsed.user?.id || null;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
 export async function apiCall<T = unknown>(
   endpoint: string,
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
@@ -58,6 +77,10 @@ export async function apiCall<T = unknown>(
 ): Promise<ApiResponse<T>> {
   try {
     const options: RequestInit = { method, headers: {} };
+    const userId = getUserIdFromStorage();
+    if (userId) {
+      (options.headers as Record<string, string>)['x-user-id'] = userId;
+    }
     if (body !== undefined) {
       (options.headers as Record<string, string>)['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);

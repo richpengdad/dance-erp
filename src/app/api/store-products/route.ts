@@ -1,29 +1,80 @@
 import { getSupabaseClient } from '@/storage/database/supabase-client';
-import { ok, fail, paginate, getQueryParams } from '@/lib/api';
+import { ok, fail, paginate } from '@/lib/api';
 import type { StoreProduct } from '@/lib/types';
 
 export async function GET(request: Request) {
   try {
     const client = getSupabaseClient();
-    const params = getQueryParams(request);
-    const offset = (params.page - 1) * params.pageSize;
+    const { searchParams } = new URL(request.url);
+    const search = searchParams.get('search') || '';
+    const status = searchParams.get('status') || '';
+    const storeIds = searchParams.get('storeIds') || '';
+    const page = parseInt(searchParams.get('page') || '1');
+    const pageSize = parseInt(searchParams.get('pageSize') || '20');
+    const userId = request.headers.get('x-user-id') || '';
 
-    let query = client.from('store_products').select('*, store:stores(id, name, store_code, platform:platforms(id, name, icon)), product:products(id, sku, name, name_en, cost_price, cost_currency, images)', { count: 'exact' });
+    // Get user's store_ids for permission check
+    let userStoreIds: string[] = [];
+    let isAdmin = false;
+    if (userId) {
+      const { data: userStores } = await client
+        .from('user_stores')
+        .select('store_id')
+        .eq('user_id', userId);
+      userStoreIds = (userStores || []).map((us: { store_id: string }) => us.store_id);
 
-    if (params.companyId) query = query.eq('stores.company_id', params.companyId);
-    if (params.status) query = query.eq('status', params.status);
-    if (params.search) {
-      query = query.or('listing_title.ilike.%' + params.search + '%,products.sku.ilike.%' + params.search + '%,products.name.ilike.%' + params.search + '%');
+      const { data: userRoles } = await client
+        .from('user_roles')
+        .select('role_id, roles(code)')
+        .eq('user_id', userId);
+      isAdmin = (userRoles || []).some((ur: { roles: { code: string }[] | null }) => ur.roles?.[0]?.code === 'super_admin');
     }
 
-    query = query.order(params.sortBy, { ascending: params.sortOrder === 'asc' }).range(offset, offset + params.pageSize - 1);
+    let query = client
+      .from('store_products')
+      .select('*, store:stores(id, name, company:companies(id, name, code)), product:products(id, sku, name, name_en, category, brand:brands(id, name)), shop_product_variants(id, store_product_id, product_variant_id, shop_sku, sale_price, original_price, status, product_variant:product_variants(id, sku, name, attributes, is_active))', { count: 'exact' });
+
+    if (search) {
+      query = query.or(`listing_title.ilike.%${search}%,product.sku.ilike.%${search}%,product.name.ilike.%${search}%`);
+    }
+    if (status) {
+      query = query.eq('status', status);
+    }
+    if (storeIds) {
+      const ids = storeIds.split(',').filter(Boolean);
+      if (ids.length === 1) {
+        query = query.eq('store_id', ids[0]);
+      } else {
+        query = query.in('store_id', ids);
+      }
+    }
+
+    query = query.order('created_at', { ascending: false }).range((page - 1) * pageSize, page * pageSize - 1);
 
     const { data, error, count } = await query;
     if (error) throw new Error(error.message);
 
-    return paginate((data as StoreProduct[]) || [], count || 0, params.page, params.pageSize);
+    // Enrich with isEditable, variant_count, price_range
+    const enriched = (data || []).map((sp: StoreProduct & { shop_product_variants?: Array<{ sale_price: string | null; original_price: string | null; status: string }> }) => {
+      const variants = sp.shop_product_variants || [];
+      const prices = variants.map((v) => v.sale_price).filter(Boolean) as string[];
+      const minPrice = prices.length > 0 ? Math.min(...prices.map(Number)) : null;
+      const maxPrice = prices.length > 0 ? Math.max(...prices.map(Number)) : null;
+      const priceRange = minPrice !== null && maxPrice !== null
+        ? (minPrice === maxPrice ? `${sp.currency} ${minPrice}` : `${sp.currency} ${minPrice} ~ ${maxPrice}`)
+        : null;
+
+      return {
+        ...sp,
+        variant_count: variants.length,
+        price_range: priceRange,
+        isEditable: isAdmin || userStoreIds.includes(sp.store_id),
+      };
+    });
+
+    return ok(paginate(enriched, count || 0, page, pageSize));
   } catch (e) {
-    return fail((e as Error).message, 500);
+    return fail((e as Error).message);
   }
 }
 
@@ -32,30 +83,68 @@ export async function POST(request: Request) {
     const client = getSupabaseClient();
     const body = await request.json();
 
-    if (!body.store_id || !body.product_id) {
-      return fail('店铺和产品为必填项');
+    const { store_id, product_id, listing_title, listing_url, currency, variants } = body;
+    if (!store_id || !product_id) return fail('店铺和产品不能为空');
+
+    // Check if store_product already exists
+    const { data: existing } = await client
+      .from('store_products')
+      .select('id')
+      .eq('store_id', store_id)
+      .eq('product_id', product_id)
+      .maybeSingle();
+
+    let storeProductId: string;
+
+    if (existing) {
+      storeProductId = existing.id;
+      // Update header
+      const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (listing_title !== undefined) updateData.listing_title = listing_title || null;
+      if (listing_url !== undefined) updateData.listing_url = listing_url || null;
+      if (currency) updateData.currency = currency;
+      await client.from('store_products').update(updateData).eq('id', storeProductId);
+    } else {
+      const { data: newSp, error: createErr } = await client
+        .from('store_products')
+        .insert({
+          store_id,
+          product_id,
+          listing_title: listing_title || null,
+          listing_url: listing_url || null,
+          currency: currency || 'USD',
+          status: 'pending',
+        })
+        .select('id')
+        .single();
+      if (createErr) throw new Error(createErr.message);
+      storeProductId = newSp.id;
     }
 
-    const { data, error } = await client.from('store_products').insert({
-      store_id: body.store_id,
-      product_id: body.product_id,
-      platform_product_id: body.platform_product_id || null,
-      listing_title: body.listing_title || null,
-      listing_url: body.listing_url || null,
-      price: body.price || null,
-      compare_at_price: body.compare_at_price || null,
-      currency: body.currency || 'USD',
-      stock_qty: body.stock_qty || 0,
-      status: body.status || 'pending',
-    }).select();
+    // Create shop_product_variants
+    if (variants && Array.isArray(variants) && variants.length > 0) {
+      // Delete existing variants for this store_product (if updating)
+      if (existing) {
+        await client.from('shop_product_variants').delete().eq('store_product_id', storeProductId);
+      }
 
-    if (error) {
-      if (error.code === '23505') return fail('该产品已在店铺中');
-      throw new Error(error.message);
+      const variantRecords = variants.map((v: { product_variant_id: string; shop_sku?: string; sale_price?: string; original_price?: string; status?: string }) => ({
+        store_product_id: storeProductId,
+        product_variant_id: v.product_variant_id,
+        shop_sku: v.shop_sku || null,
+        sale_price: v.sale_price || null,
+        original_price: v.original_price || null,
+        status: v.status || 'pending',
+      }));
+
+      const { error: variantErr } = await client
+        .from('shop_product_variants')
+        .insert(variantRecords);
+      if (variantErr) throw new Error(variantErr.message);
     }
 
-    return ok(data[0] as StoreProduct, '创建成功');
+    return ok({ id: storeProductId }, existing ? '更新成功' : '上架成功');
   } catch (e) {
-    return fail((e as Error).message, 500);
+    return fail((e as Error).message);
   }
 }

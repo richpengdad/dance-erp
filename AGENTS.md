@@ -80,7 +80,9 @@
 | platforms | 平台 | 预置 7 个跨境电商平台 |
 | stores | 店铺 | company + brand + platform |
 | products | 产品 | 中台同步, brand 关联 |
-| store_products | 店铺产品 | store + product, 批量铺货/改价 |
+| store_products | 店铺产品 | store + product, 上架管理 |
+| product_variants | 产品规格 | product (多对一) |
+| shop_product_variants | 店铺产品规格 | store_product + product_variant, 独立定价 |
 | currencies | 币种 | 预置 10 种常见货币 |
 | exchange_rates | 汇率 | from/to currency, 自动换算 |
 | materials | 素材 | 中台同步 + 本地覆盖 |

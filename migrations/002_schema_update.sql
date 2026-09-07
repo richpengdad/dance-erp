@@ -72,9 +72,65 @@ DROP TABLE IF EXISTS user_companies;
 -- 移除 store_code NOT NULL 约束
 ALTER TABLE stores ALTER COLUMN store_code DROP NOT NULL;
 
--- ==================== 5. 重新授权 PostgREST 角色 ====================
+-- ==================== 5. 产品规格 + 店铺产品规格 ====================
+-- 5.1 创建产品规格表
+CREATE TABLE IF NOT EXISTS product_variants (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id      VARCHAR(36) NOT NULL,
+    sku             VARCHAR(100) NOT NULL,
+    name            VARCHAR(200),
+    attributes      JSONB DEFAULT '{}',
+    is_active       BOOLEAN NOT NULL DEFAULT true,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_product_variants_product ON product_variants(product_id);
+
+-- 5.2 创建店铺产品规格表
+CREATE TABLE IF NOT EXISTS shop_product_variants (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    store_product_id VARCHAR(36) NOT NULL,
+    product_variant_id VARCHAR(36) NOT NULL,
+    shop_sku        VARCHAR(200),
+    sale_price      DECIMAL(12,2),
+    original_price  DECIMAL(12,2),
+    status          VARCHAR(20) NOT NULL DEFAULT 'pending',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    FOREIGN KEY (store_product_id) REFERENCES store_products(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_variant_id) REFERENCES product_variants(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_shop_pv_store_product ON shop_product_variants(store_product_id);
+CREATE INDEX IF NOT EXISTS idx_shop_pv_variant ON shop_product_variants(product_variant_id);
+CREATE INDEX IF NOT EXISTS idx_shop_pv_status ON shop_product_variants(status);
+
+-- 5.3 为已有产品创建默认规格（产品本身作为默认规格）
+INSERT INTO product_variants (product_id, sku, name, attributes, is_active)
+SELECT id, sku, name, '{}'::jsonb, true
+FROM products
+WHERE id NOT IN (SELECT product_id FROM product_variants)
+ON CONFLICT DO NOTHING;
+
+-- 5.4 为已有 store_products 创建默认 shop_product_variants
+INSERT INTO shop_product_variants (store_product_id, product_variant_id, shop_sku, sale_price, original_price, status)
+SELECT
+    sp.id,
+    pv.id,
+    sp.platform_product_id,
+    sp.price,
+    sp.compare_at_price,
+    sp.status
+FROM store_products sp
+JOIN products p ON p.id = sp.product_id
+JOIN product_variants pv ON pv.product_id = p.id
+WHERE sp.id NOT IN (SELECT store_product_id FROM shop_product_variants)
+ON CONFLICT DO NOTHING;
+
+-- ==================== 6. 重新授权 PostgREST 角色 ====================
 GRANT ALL ON companies, brands, sys_users, user_stores, roles, menus, role_menus, user_roles TO postgrest_auth;
 GRANT ALL ON platforms, stores, products, store_products TO postgrest_auth;
+GRANT ALL ON product_variants, shop_product_variants TO postgrest_auth;
 GRANT ALL ON currencies, exchange_rates, materials, pricing_rules, price_simulations TO postgrest_auth;
 GRANT ALL ON health_check TO postgrest_auth;
 
