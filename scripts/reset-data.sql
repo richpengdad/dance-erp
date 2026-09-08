@@ -29,57 +29,43 @@
 BEGIN;
 
 -- ============================================================
--- 1. 清除业务数据（按依赖顺序）
+-- 1. 临时备份超级管理员数据（保留密码）
 -- ============================================================
-
--- 价格模拟记录
-TRUNCATE TABLE price_simulations;
-
--- 店铺产品
-TRUNCATE TABLE store_products;
-
--- 产品规格 / 店铺产品规格
-TRUNCATE TABLE shop_product_variants;
-TRUNCATE TABLE product_variants;
-
--- 产品
-TRUNCATE TABLE products;
-
--- 素材
-TRUNCATE TABLE materials;
-
--- 同步日志
-TRUNCATE TABLE sync_logs;
-
--- 用户-店铺关联（全部清除，后面重新关联）
-TRUNCATE TABLE user_stores;
-
--- 用户-角色关联（保留超级管理员的超管角色）
-DELETE FROM user_roles WHERE user_id != 'u-admin';
-
--- 普通用户（保留超级管理员）
-DELETE FROM sys_users WHERE id != 'u-admin';
-
--- 店铺（全部清除，后面重新创建）
-TRUNCATE TABLE stores;
-
--- 品牌（全部清除，后面重新创建）
-TRUNCATE TABLE brands;
-
--- 角色-菜单关联（保留超管的）
-DELETE FROM role_menus WHERE role_id != 'r-admin';
-
--- 普通角色（保留超管角色）
-DELETE FROM roles WHERE id != 'r-admin';
-
--- 公司（全部清除，后面重新创建）
-TRUNCATE TABLE companies;
-
--- 重置自增序列（如果有）
-SELECT setval(pg_get_serial_sequence('sync_logs', 'id'), 1, false) WHERE pg_get_serial_sequence('sync_logs', 'id') IS NOT NULL;
+CREATE TEMP TABLE _admin_backup AS SELECT * FROM sys_users WHERE id = 'u-admin';
+CREATE TEMP TABLE _role_admin_backup AS SELECT * FROM roles WHERE id = 'r-admin';
+CREATE TEMP TABLE _role_menus_backup AS SELECT * FROM role_menus WHERE role_id = 'r-admin';
 
 -- ============================================================
--- 2. 重新创建基础数据
+-- 2. 一次性清除所有业务表（CASCADE 处理外键依赖）
+--    注意：不 truncate menus / platforms / currencies / exchange_rates
+-- ============================================================
+TRUNCATE TABLE 
+    price_simulations,
+    store_products,
+    shop_product_variants,
+    product_variants,
+    products,
+    materials,
+    sync_logs,
+    user_stores,
+    user_roles,
+    role_menus,
+    stores,
+    brands,
+    companies,
+    roles,
+    sys_users
+RESTART IDENTITY CASCADE;
+
+-- ============================================================
+-- 3. 恢复超级管理员 + 超管角色 + 菜单权限
+-- ============================================================
+INSERT INTO sys_users SELECT * FROM _admin_backup;
+INSERT INTO roles SELECT * FROM _role_admin_backup;
+INSERT INTO role_menus SELECT * FROM _role_menus_backup;
+
+-- ============================================================
+-- 4. 重新创建基础数据
 -- ============================================================
 
 -- 默认公司：深圳舞美人服饰有限公司
@@ -111,14 +97,14 @@ VALUES ('u-admin', 's-default')
 ON CONFLICT DO NOTHING;
 
 -- ============================================================
--- 3. 重新授权 PostgREST（确保权限不丢失）
+-- 5. 重新授权 PostgREST（确保权限不丢失）
 -- ============================================================
 GRANT ALL ON ALL TABLES IN SCHEMA public TO postgrest_auth;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgrest_auth;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO postgrest_auth;
 
 -- ============================================================
--- 4. 验证基础数据
+-- 6. 验证基础数据
 -- ============================================================
 DO $$
 DECLARE
