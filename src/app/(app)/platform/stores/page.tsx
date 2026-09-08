@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { useApiList, apiCall } from '@/hooks/use-api';
 import { DataTable, Th, Td, StatusBadge } from '@/components/layout/data-table';
-import type { Store as StoreType, Company, Brand, Platform, SysUser } from '@/lib/types';
+import type { Store as StoreType, Company, Brand, Platform, SysUser, Currency } from '@/lib/types';
 
 interface FormState {
   name: string;
@@ -17,10 +17,11 @@ interface FormState {
   brand_id: string;
   platform_id: string;
   operator_ids: string;
+  currency: string;
   status: string;
 }
 
-const emptyForm: FormState = { name: '', company_id: '', brand_id: '', platform_id: '', operator_ids: '', status: 'active' };
+const emptyForm: FormState = { name: '', company_id: '', brand_id: '', platform_id: '', operator_ids: '', currency: 'USD', status: 'active' };
 
 const statusLabels: Record<string, { text: string; color: string }> = {
   active: { text: '运营中', color: 'bg-emerald-100 text-emerald-700' },
@@ -43,14 +44,16 @@ export default function StoresPage() {
   const [brands, setBrands] = useState<Brand[]>([]);
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [users, setUsers] = useState<SysUser[]>([]);
+  const [currencies, setCurrencies] = useState<Currency[]>([]);
 
   useEffect(() => {
     (async () => {
-      const res = await apiCall<{ companies: Company[]; brands: Brand[]; platforms: Platform[] }>('/api/options', 'GET');
+      const res = await apiCall<{ companies: Company[]; brands: Brand[]; platforms: Platform[]; currencies: Currency[] }>('/api/options', 'GET');
       if (res.success && res.data) {
         setCompanies(res.data.companies);
         setBrands(res.data.brands);
         setPlatforms(res.data.platforms);
+        setCurrencies(res.data.currencies || []);
       }
       const userRes = await apiCall<{ items: SysUser[] }>('/api/users?pageSize=200', 'GET');
       if (userRes.success && userRes.data) setUsers(userRes.data.items);
@@ -73,7 +76,7 @@ export default function StoresPage() {
   const openCreate = () => { setEditing(null); setForm({ ...emptyForm, company_id: companyFilter }); setDialogOpen(true); };
   const openEdit = (s: StoreType) => {
     setEditing(s);
-    setForm({ name: s.name, company_id: s.company_id, brand_id: s.brand_id || '', platform_id: s.platform_id, operator_ids: s.operator_ids || '', status: s.status });
+    setForm({ name: s.name, company_id: s.company_id, brand_id: s.brand_id || '', platform_id: s.platform_id, operator_ids: s.operator_ids || '', currency: s.currency || 'USD', status: s.status });
     setDialogOpen(true);
   };
 
