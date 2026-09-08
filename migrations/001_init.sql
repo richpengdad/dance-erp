@@ -189,7 +189,8 @@ CREATE TABLE IF NOT EXISTS products (
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     UNIQUE(sku)
 );
-CREATE INDEX IF NOT EXISTS idx_products_mid ON products(mid_product_id);
+CREATE INDEX IF NOT EXISTS idx_products_mid ON products(mid_platform_id);
+CREATE UNIQUE INDEX IF NOT EXISTS products_mid_platform_id_key ON products(mid_platform_id);
 CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_id);
 CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
 

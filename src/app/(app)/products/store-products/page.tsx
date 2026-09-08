@@ -101,7 +101,7 @@ export default function StoreProductsPage() {
 
   const searchProducts = useCallback(async () => {
     if (!listProductSearch.trim()) return;
-    const res = await apiCall<{ items: Product[] }>(`/api/products?search=${encodeURIComponent(listProductSearch)}&pageSize=50`, 'GET');
+    const res = await apiCall<{ items: Product[] }>(`/api/products?search=${encodeURIComponent(listProductSearch)}&pageSize=50&status=active`, 'GET');
     if (res.success && res.data) setListProducts(res.data.items);
   }, [listProductSearch]);
 

@@ -56,12 +56,11 @@ interface MidPlatformResponse {
   } | null;
 }
 
-// 单产品 upsert
+// 单产品 upsert (基于 mid_platform_id)
 async function upsertProduct(
   client: ReturnType<typeof getSupabaseClient>,
-  item: MidPlatformItem,
-  companyId: string
-): Promise<void> {
+  item: MidPlatformItem
+): Promise<string> {
   const sku = item.spuList?.[0] || String(item.productId);
 
   // 尝试匹配本地品牌
@@ -80,7 +79,7 @@ async function upsertProduct(
     name: item.productName,
     category: item.category || null,
     brand_id: brandId,
-    company_id: companyId,
+    company_id: 'c-default',
     images: item.mainImageList || [],
     attributes: {
       colorList: item.colorList || [],
@@ -92,15 +91,15 @@ async function upsertProduct(
       listingDate: item.listingDate || null,
       brandName: item.brand || null,
     },
-    status: item.status === 2 ? 'active' : 'inactive',
+    status: 'active',
     mid_platform_id: String(item.productId),
     sync_at: new Date().toISOString(),
   };
 
-  // Upsert 产品 (sku + company_id)
+  // Upsert 产品 (基于 mid_platform_id)
   const { data: product, error: productError } = await client
     .from('products')
-    .upsert(productData, { onConflict: 'sku,company_id' })
+    .upsert(productData, { onConflict: 'mid_platform_id' })
     .select('id')
     .single();
 
@@ -129,43 +128,28 @@ async function upsertProduct(
       if (variantError) throw new Error(`insert variants failed: ${variantError.message}`);
     }
   }
+
+  return product.id;
 }
 
-// 同步主函数
-async function syncProducts(companyId: string, syncType: 'FULL' | 'INCREMENTAL') {
+// 同步主函数: 拉取中台全部产品, 对比更新, 标记已删除
+async function syncProductsFromMidPlatform() {
   const client = getSupabaseClient();
-
-  let modifiedBegin: string;
-  let modifiedEnd: string;
-
-  if (syncType === 'INCREMENTAL') {
-    // 增量同步: 从上次同步时间开始
-    const { data } = await client
-      .from('products')
-      .select('sync_at')
-      .eq('company_id', companyId)
-      .order('sync_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    modifiedBegin = data?.sync_at ? formatDateToString(data.sync_at) : '2020-01-01 00:00:00';
-  } else {
-    // 全量同步: 使用宽日期范围
-    modifiedBegin = '2020-01-01 00:00:00';
-  }
-  modifiedEnd = formatDateToString(new Date());
 
   let currPage = 1;
   const pageSize = 50;
   let totalSynced = 0;
   let totalFailed = 0;
   let hasMore = true;
+  const syncedMidIds = new Set<string>();
+  const now = formatDateToString(new Date());
 
   while (hasMore) {
     const requestBody = {
       currPage: String(currPage),
       pageSize: String(pageSize),
-      modifiedBegin,
-      modifiedEnd,
+      modifiedBegin: '2020-01-01 00:00:00',
+      modifiedEnd: now,
     };
 
     const headers: Record<string, string> = {
@@ -191,13 +175,13 @@ async function syncProducts(companyId: string, syncType: 'FULL' | 'INCREMENTAL')
 
     const result: MidPlatformResponse = await response.json();
 
-    // Handle both success and error response formats
     if (result.resultCode !== undefined && result.resultCode !== 0) {
       throw new Error(`中台接口错误: ${result.resultStr || '未知错误'}`);
     }
     if (!result.success || result.code !== 0) {
       throw new Error(`中台接口错误: ${result.message || '未知错误'}`);
     }
+
     if (!result.data || !result.data.list) {
       break;
     }
@@ -206,7 +190,8 @@ async function syncProducts(companyId: string, syncType: 'FULL' | 'INCREMENTAL')
 
     for (const item of list) {
       try {
-        await upsertProduct(client, item, companyId);
+        await upsertProduct(client, item);
+        syncedMidIds.add(String(item.productId));
         totalSynced++;
       } catch (err) {
         console.error(`同步产品失败 ${item.productId}:`, err);
@@ -217,39 +202,66 @@ async function syncProducts(companyId: string, syncType: 'FULL' | 'INCREMENTAL')
     hasMore = hasNext;
     currPage++;
 
-    // 安全限制: 最多同步 100 页 (5000 条)
-    if (currPage > 100) break;
+    // 安全限制: 最多同步 200 页 (10000 条)
+    if (currPage > 200) break;
+  }
+
+  // 标记中台已删除的产品: 本地有 mid_platform_id 但不在同步集合中
+  let markedDeleted = 0;
+  if (syncedMidIds.size > 0) {
+    // 查询本地所有非 deleted 且有 mid_platform_id 的产品
+    const { data: localProducts } = await client
+      .from('products')
+      .select('id, mid_platform_id')
+      .not('mid_platform_id', 'is', null)
+      .neq('status', 'deleted');
+
+    if (localProducts && localProducts.length > 0) {
+      // 找出本地有但中台已删除的 mid_platform_id
+      const toDeleteIds = localProducts
+        .filter((p: { id: string; mid_platform_id: string | null }) =>
+          p.mid_platform_id && !syncedMidIds.has(p.mid_platform_id))
+        .map((p: { id: string }) => p.id);
+
+      if (toDeleteIds.length > 0) {
+        // 分批更新 (避免 IN 子句过长)
+        const batchSize = 500;
+        for (let i = 0; i < toDeleteIds.length; i += batchSize) {
+          const batch = toDeleteIds.slice(i, i + batchSize);
+          await client
+            .from('products')
+            .update({ status: 'deleted', updated_at: new Date().toISOString() })
+            .in('id', batch);
+        }
+        markedDeleted = toDeleteIds.length;
+      }
+    }
   }
 
   // 记录同步日志
   const { data: logData } = await client.from('sync_logs').insert({
-    sync_type: syncType,
-    company_id: companyId,
+    sync_type: 'FULL',
+    company_id: 'c-default',
     total_count: totalSynced + totalFailed,
     success_count: totalSynced,
     fail_count: totalFailed,
     status: totalFailed > 0 ? (totalSynced > 0 ? 'partial' : 'failed') : 'success',
-    message: `同步完成，成功 ${totalSynced} 条，失败 ${totalFailed} 条`,
+    message: `同步完成，成功 ${totalSynced} 条，失败 ${totalFailed} 条，标记删除 ${markedDeleted} 条`,
   }).select('id').single();
 
   return {
     synced: totalSynced,
     failed: totalFailed,
+    marked_deleted: markedDeleted,
     sync_log_id: logData?.id || null,
   };
 }
 
-export async function POST(request: Request) {
+export async function POST() {
   try {
-    const body = await request.json();
-    const companyId: string = body.company_id;
-    const syncType: 'FULL' | 'INCREMENTAL' = body.sync_type || 'FULL';
+    const result = await syncProductsFromMidPlatform();
 
-    if (!companyId) return fail('公司ID为必填项');
-
-    const result = await syncProducts(companyId, syncType);
-
-    return ok(result, `成功同步 ${result.synced} 条产品数据${result.failed > 0 ? `，失败 ${result.failed} 条` : ''}`);
+    return ok(result, `同步完成：更新/新增 ${result.synced} 条，失败 ${result.failed} 条，标记删除 ${result.marked_deleted} 条`);
   } catch (e) {
     const msg = (e as Error).message;
     if (msg.includes('fetch') || msg.includes('connect') || msg.includes('ECONNREFUSED') || msg.includes('timeout')) {

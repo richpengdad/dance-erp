@@ -197,6 +197,7 @@ export const products = pgTable("products", {
   updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   unique("products_sku_company_uk").on(table.sku, table.company_id),
+  unique("products_mid_platform_id_key").on(table.mid_platform_id),
   index("products_company_id_idx").on(table.company_id),
   index("products_brand_id_idx").on(table.brand_id),
   index("products_status_idx").on(table.status),

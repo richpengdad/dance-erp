@@ -153,6 +153,9 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- 7.2 Products mid_platform_id 唯一索引用于中台同步 upsert
+CREATE UNIQUE INDEX IF NOT EXISTS products_mid_platform_id_key ON products(mid_platform_id);
+
 -- ==================== 8. 重新授权 PostgREST 角色 ====================
 GRANT ALL ON companies, brands, sys_users, user_stores, roles, menus, role_menus, user_roles TO postgrest_auth;
 GRANT ALL ON platforms, stores, products, store_products TO postgrest_auth;

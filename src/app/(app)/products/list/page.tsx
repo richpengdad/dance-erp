@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import { Package, RefreshCw, Cloud, Store as StoreIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useApiList, apiCall } from '@/hooks/use-api';
 import { DataTable, Th, Td } from '@/components/layout/data-table';
@@ -11,8 +10,9 @@ import type { Product, Company, Brand, Store } from '@/lib/types';
 
 const statusLabels: Record<string, { text: string; color: string }> = {
   draft: { text: '草稿', color: 'bg-gray-100 text-gray-500' },
-  active: { text: '上架', color: 'bg-emerald-100 text-emerald-700' },
+  active: { text: '正常', color: 'bg-emerald-100 text-emerald-700' },
   inactive: { text: '下架', color: 'bg-amber-100 text-amber-700' },
+  deleted: { text: '已删除', color: 'bg-red-100 text-red-700' },
 };
 
 // 相对时间格式化
@@ -44,8 +44,6 @@ export default function ProductsListPage() {
   const [stores, setStores] = useState<Store[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
-  const [syncCompanyId, setSyncCompanyId] = useState('');
-  const [syncType, setSyncType] = useState<'FULL' | 'INCREMENTAL'>('INCREMENTAL');
 
   useEffect(() => {
     (async () => {
@@ -74,9 +72,8 @@ export default function ProductsListPage() {
   };
 
   const handleSync = async () => {
-    if (!syncCompanyId) { alert('请选择公司'); return; }
     setSyncing(true);
-    const res = await apiCall('/api/products/sync', 'POST', { company_id: syncCompanyId, sync_type: syncType });
+    const res = await apiCall('/api/products/sync', 'POST');
     setSyncing(false);
     if (res.success) {
       alert(res.message || '同步完成');
@@ -115,9 +112,9 @@ export default function ProductsListPage() {
             </select>
             <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
               <option value="">全部状态</option>
-              <option value="draft">草稿</option>
-              <option value="active">上架</option>
+              <option value="active">正常</option>
               <option value="inactive">下架</option>
+              <option value="deleted">已删除</option>
             </select>
           </>
         }
@@ -165,35 +162,17 @@ export default function ProductsListPage() {
 
       {/* Sync Dialog */}
       <Dialog open={syncOpen} onOpenChange={setSyncOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>中台产品同步</DialogTitle></DialogHeader>
           <div className="space-y-4 py-2">
             <div className="rounded-lg bg-muted/50 p-3 text-sm text-muted-foreground">
-              从数据中台拉取产品数据，支持全量同步和增量同步。同步将以 SKU + 公司为唯一标识进行 upsert。
+              点击「开始同步」将从数据中台拉取全部产品数据。系统会自动更新已存在的产品信息、新增产品，并将中台已删除的产品标记为「已删除」状态。
             </div>
-            <div className="space-y-1.5">
-              <Label>公司 *</Label>
-              <select value={syncCompanyId} onChange={(e) => setSyncCompanyId(e.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
-                <option value="">请选择</option>
-                {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>同步方式</Label>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setSyncType('INCREMENTAL')}
-                  className={`flex-1 rounded-lg border px-3 py-2 text-sm ${syncType === 'INCREMENTAL' ? 'border-primary bg-primary/10 text-primary' : 'border-input bg-background'}`}
-                >
-                  增量同步（仅更新变更）
-                </button>
-                <button
-                  onClick={() => setSyncType('FULL')}
-                  className={`flex-1 rounded-lg border px-3 py-2 text-sm ${syncType === 'FULL' ? 'border-primary bg-primary/10 text-primary' : 'border-input bg-background'}`}
-                >
-                  全量同步（拉取全部）
-                </button>
-              </div>
+            <div className="text-xs text-muted-foreground">
+              <p>&bull; 同步范围：全部产品</p>
+              <p>&bull; 更新策略：以中台产品ID为唯一标识进行 upsert</p>
+              <p>&bull; 删除处理：中台已删除的产品标记为「已删除」，不会真正删除</p>
+              <p>&bull; 已删除的产品不可在上架时选择</p>
             </div>
           </div>
           <DialogFooter>
