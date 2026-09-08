@@ -127,11 +127,38 @@ JOIN product_variants pv ON pv.product_id = p.id
 WHERE sp.id NOT IN (SELECT store_product_id FROM shop_product_variants)
 ON CONFLICT DO NOTHING;
 
--- ==================== 6. 重新授权 PostgREST 角色 ====================
+-- ==================== 6. 删除库存字段 ====================
+ALTER TABLE store_products DROP COLUMN IF EXISTS stock_qty;
+
+-- ==================== 7. 创建同步日志表 ====================
+CREATE TABLE IF NOT EXISTS sync_logs (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    sync_type       VARCHAR(20) NOT NULL,
+    target_table    VARCHAR(50) DEFAULT 'products',
+    company_id      VARCHAR(36),
+    total_count     INTEGER DEFAULT 0,
+    success_count   INTEGER DEFAULT 0,
+    fail_count      INTEGER DEFAULT 0,
+    status          VARCHAR(20) DEFAULT 'success',
+    message         TEXT,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_sync_logs_company ON sync_logs(company_id);
+CREATE INDEX IF NOT EXISTS idx_sync_logs_type ON sync_logs(sync_type);
+
+-- 7.1 Products 唯一索引 (sku + company_id) 用于 upsert
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'products_sku_company_id_uniq') THEN
+    CREATE UNIQUE INDEX products_sku_company_id_uniq ON products(sku, company_id);
+  END IF;
+END $$;
+
+-- ==================== 8. 重新授权 PostgREST 角色 ====================
 GRANT ALL ON companies, brands, sys_users, user_stores, roles, menus, role_menus, user_roles TO postgrest_auth;
 GRANT ALL ON platforms, stores, products, store_products TO postgrest_auth;
 GRANT ALL ON product_variants, shop_product_variants TO postgrest_auth;
 GRANT ALL ON currencies, exchange_rates, materials, pricing_rules, price_simulations TO postgrest_auth;
+GRANT ALL ON sync_logs TO postgrest_auth;
 GRANT ALL ON health_check TO postgrest_auth;
 
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO postgrest_auth;

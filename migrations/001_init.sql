@@ -205,7 +205,6 @@ CREATE TABLE IF NOT EXISTS store_products (
     price           DECIMAL(12,2),
     compare_at_price DECIMAL(12,2),
     currency        VARCHAR(10) NOT NULL DEFAULT 'USD',
-    stock_qty       INTEGER NOT NULL DEFAULT 0,
     status          VARCHAR(20) NOT NULL DEFAULT 'pending',
     sync_error      TEXT,
     metadata        JSONB,
@@ -249,6 +248,29 @@ CREATE TABLE IF NOT EXISTS shop_product_variants (
 CREATE INDEX IF NOT EXISTS idx_shop_pv_store_product ON shop_product_variants(store_product_id);
 CREATE INDEX IF NOT EXISTS idx_shop_pv_variant ON shop_product_variants(product_variant_id);
 CREATE INDEX IF NOT EXISTS idx_shop_pv_status ON shop_product_variants(status);
+
+-- 同步日志表
+CREATE TABLE IF NOT EXISTS sync_logs (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    sync_type       VARCHAR(20) NOT NULL,
+    target_table    VARCHAR(50) DEFAULT 'products',
+    company_id      VARCHAR(36),
+    total_count     INTEGER DEFAULT 0,
+    success_count   INTEGER DEFAULT 0,
+    fail_count      INTEGER DEFAULT 0,
+    status          VARCHAR(20) DEFAULT 'success',
+    message         TEXT,
+    created_at      TIMESTAMPTZ DEFAULT NOW() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sync_logs_company ON sync_logs(company_id);
+CREATE INDEX IF NOT EXISTS idx_sync_logs_type ON sync_logs(sync_type);
+
+-- Products unique index for upsert
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'products_sku_company_id_uniq') THEN
+    CREATE UNIQUE INDEX products_sku_company_id_uniq ON products(sku, company_id);
+  END IF;
+END $$;
 
 -- 3.3 币种
 CREATE TABLE IF NOT EXISTS currencies (

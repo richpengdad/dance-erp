@@ -140,6 +140,9 @@ export interface Product {
   updated_at: string;
   brand?: Brand;
   company?: Company;
+  variant_count?: number;
+  store_count?: number;
+  last_listed_at?: string | null;
 }
 
 export interface ProductVariant {
@@ -176,7 +179,6 @@ export interface StoreProduct {
   price: string | null;
   compare_at_price: string | null;
   currency: string;
-  stock_qty: number;
   status: 'pending' | 'listed' | 'unlisted' | 'error';
   last_sync_at: string | null;
   sync_error: string | null;
@@ -271,6 +273,19 @@ export interface PriceSimulation {
   exchange_rate: string | null;
   breakdown: Record<string, unknown> | null;
   is_applied: boolean;
+  created_at: string;
+}
+
+export interface SyncLog {
+  id: string;
+  sync_type: 'FULL' | 'INCREMENTAL';
+  target_table: string | null;
+  company_id: string | null;
+  total_count: number;
+  success_count: number;
+  fail_count: number;
+  status: 'success' | 'partial' | 'failed';
+  message: string | null;
   created_at: string;
 }
 

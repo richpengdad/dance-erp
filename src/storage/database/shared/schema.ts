@@ -214,7 +214,6 @@ export const storeProducts = pgTable("store_products", {
   price: numeric("price", { precision: 12, scale: 2 }),
   compare_at_price: numeric("compare_at_price", { precision: 12, scale: 2 }),
   currency: varchar("currency", { length: 10 }).default("USD").notNull(),
-  stock_qty: integer("stock_qty").default(0),
   status: varchar("status", { length: 20 }).default("pending").notNull(), // pending | listed | unlisted | error
   last_sync_at: timestamp("last_sync_at", { withTimezone: true }),
   sync_error: text("sync_error"),
@@ -257,6 +256,20 @@ export const shopProductVariants = pgTable("shop_product_variants", {
   index("shop_product_variants_product_variant_id_idx").on(table.product_variant_id),
   index("shop_product_variants_status_idx").on(table.status),
 ]);
+
+// 同步日志
+export const syncLogs = pgTable("sync_logs", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  sync_type: varchar("sync_type", { length: 20 }).notNull(), // FULL | INCREMENTAL
+  target_table: varchar("target_table", { length: 50 }).default("products"),
+  company_id: varchar("company_id", { length: 36 }),
+  total_count: integer("total_count").default(0),
+  success_count: integer("success_count").default(0),
+  fail_count: integer("fail_count").default(0),
+  status: varchar("status", { length: 20 }).default("success"), // success | partial | failed
+  message: text("message"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 // 币种
 export const currencies = pgTable("currencies", {
