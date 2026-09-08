@@ -46,6 +46,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (body.platform_id !== undefined) updateData.platform_id = body.platform_id;
     if (body.operator_ids !== undefined) updateData.operator_ids = body.operator_ids;
     if (body.status !== undefined) updateData.status = body.status;
+    if (body.currency !== undefined) updateData.currency = body.currency;
     if (body.config !== undefined) updateData.config = body.config;
 
     const { data, error } = await client.from('stores').update(updateData).eq('id', id).select();

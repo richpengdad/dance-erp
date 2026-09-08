@@ -86,6 +86,10 @@ export async function POST(request: Request) {
     const { store_id, product_id, listing_title, listing_url, currency, variants } = body;
     if (!store_id || !product_id) return fail('店铺和产品不能为空');
 
+    // Get store's currency
+    const { data: store } = await client.from('stores').select('currency').eq('id', store_id).maybeSingle();
+    const storeCurrency = store?.currency || 'USD';
+
     // Check if store_product already exists
     const { data: existing } = await client
       .from('store_products')
@@ -112,7 +116,7 @@ export async function POST(request: Request) {
           product_id,
           listing_title: listing_title || null,
           listing_url: listing_url || null,
-          currency: currency || 'USD',
+          currency: currency || storeCurrency,
           status: 'pending',
         })
         .select('id')

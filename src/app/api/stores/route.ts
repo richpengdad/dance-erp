@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       platform_id: body.platform_id,
       operator_ids: body.operator_ids || null,
       region: null,
-      currency: 'USD',
+      currency: body.currency || 'USD',
       status: body.status || 'active',
       config: body.config || {},
     }).select();
