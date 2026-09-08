@@ -379,14 +379,14 @@ $$;
 -- 5. 基础数据初始化
 -- ============================================================
 
--- 默认公司
+-- 默认公司：深圳舞美人服饰有限公司
 INSERT INTO companies (id, name, code, legal_name, is_active)
-VALUES ('c-default', '舞蹈服饰国际贸易有限公司', 'DF', '舞蹈服饰国际贸易有限公司', true)
-ON CONFLICT (code) DO NOTHING;
+VALUES ('c-default', '深圳舞美人服饰有限公司', 'WMR', '深圳舞美人服饰有限公司', true)
+ON CONFLICT (id) DO NOTHING;
 
--- 默认品牌
+-- 默认品牌：DayDance
 INSERT INTO brands (id, name, name_en, company_id, is_active)
-VALUES ('b-default', '舞韵 DanceWear', 'DanceWear', 'c-default', true)
+VALUES ('b-default', 'DayDance', 'DayDance', 'c-default', true)
 ON CONFLICT DO NOTHING;
 
 -- 超管角色
@@ -463,6 +463,17 @@ ON CONFLICT (id) DO NOTHING;
 -- 超管角色关联所有菜单
 INSERT INTO role_menus (role_id, menu_id)
 SELECT 'r-admin', id FROM menus
+ON CONFLICT DO NOTHING;
+
+-- 默认店铺：DayDance-Amazon（关联 Amazon 平台 + DayDance 品牌）
+INSERT INTO stores (id, name, store_code, company_id, brand_id, platform_id, operator_ids, status, currency, config)
+SELECT 's-default', 'DayDance-Amazon', 'DD-AMZ-01', 'c-default', 'b-default', p.id, 'u-admin', 'active', 'USD', '{}'
+FROM platforms p WHERE p.code = 'amazon'
+ON CONFLICT DO NOTHING;
+
+-- 关联超级管理员到默认店铺
+INSERT INTO user_stores (user_id, store_id)
+VALUES ('u-admin', 's-default')
 ON CONFLICT DO NOTHING;
 
 -- ============================================================

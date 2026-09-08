@@ -134,7 +134,7 @@ export default function StoresPage() {
         pageSize={20}
         total={total}
         onPageChange={setPage}
-        columns={<><Th>店铺名称</Th><Th>公司</Th><Th>品牌</Th><Th>平台</Th><Th>运营人员</Th><Th>状态</Th><Th className="text-right">操作</Th></>}
+        columns={<><Th>店铺名称</Th><Th>公司</Th><Th>品牌</Th><Th>平台</Th><Th>币种</Th><Th>运营人员</Th><Th>状态</Th><Th className="text-right">操作</Th></>}
       >
         {data.map((s) => (
           <tr key={s.id} className="border-b border-border hover:bg-muted/30 transition-colors">
@@ -142,6 +142,7 @@ export default function StoresPage() {
             <Td>{s.company?.name || '-'}</Td>
             <Td>{s.brand?.name || '-'}</Td>
             <Td>{s.platform?.name || '-'}</Td>
+            <Td className="font-mono text-sm">{s.currency || 'USD'}</Td>
             <Td>
               {s.operators && s.operators.length > 0
                 ? s.operators.map((o) => (
@@ -191,6 +192,14 @@ export default function StoresPage() {
               <select value={form.platform_id} onChange={(e) => setForm({ ...form, platform_id: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
                 <option value="">请选择</option>
                 {platforms.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>币种</Label>
+              <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                {currencies.length > 0
+                  ? currencies.map((c) => <option key={c.code} value={c.code}>{c.code} - {c.name} ({c.symbol})</option>)
+                  : <option value="USD">USD - 美元 ($)</option>}
               </select>
             </div>
             <div className="col-span-2 space-y-1.5">
