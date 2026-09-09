@@ -80,7 +80,14 @@ export default function ProductsListPage() {
       setSyncOpen(false);
       refresh();
     } else {
-      alert(res.error);
+      const errMsg = res.error || '同步失败';
+      if (errMsg.includes('授权失败') || errMsg.includes('401')) {
+        alert('中台授权失败，请检查系统设置中的中台 API 配置（client_id 和 client_secret）是否正确。');
+      } else if (errMsg.includes('无法连接')) {
+        alert('无法连接数据中台，请检查网络或中台服务是否可用。');
+      } else {
+        alert(errMsg);
+      }
     }
   };
 

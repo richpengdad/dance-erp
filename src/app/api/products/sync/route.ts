@@ -1,8 +1,6 @@
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
-
-const MID_PLATFORM_BASE_URL = process.env.MID_PLATFORM_URL || 'http://120.24.111.67:8001';
-const MID_PLATFORM_API_PATH = '/openapi/v1/doas/product/page';
+import { getMidPlatformToken, clearMidPlatformToken } from '@/lib/mid-platform-auth';
 
 // 日期格式化: yyyy-MM-dd HH:mm:ss
 function formatDateToString(date: Date | string): string {
@@ -54,6 +52,40 @@ interface MidPlatformResponse {
     hasNext: boolean;
     list: MidPlatformItem[];
   } | null;
+}
+
+/**
+ * 调用中台产品列表接口（自动处理 OAuth2 授权和 401 重试）
+ */
+async function fetchProductPage(
+  requestBody: Record<string, unknown>,
+  retryCount = 0
+): Promise<MidPlatformResponse> {
+  const baseUrl = process.env.MID_PLATFORM_URL || 'http://120.24.111.67:8001';
+  const apiPath = '/openapi/v1/doas/product/page';
+  const accessToken = await getMidPlatformToken();
+
+  const response = await fetch(`${baseUrl}${apiPath}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify(requestBody),
+    signal: AbortSignal.timeout(30000),
+  });
+
+  // 处理 401 授权失效，清除缓存后重试一次
+  if (response.status === 401 && retryCount < 1) {
+    clearMidPlatformToken();
+    return fetchProductPage(requestBody, retryCount + 1);
+  }
+
+  if (!response.ok) {
+    throw new Error(`中台接口返回 ${response.status}: ${response.statusText}`);
+  }
+
+  return await response.json();
 }
 
 // 单产品 upsert (基于 mid_platform_id)
@@ -152,28 +184,7 @@ async function syncProductsFromMidPlatform() {
       modifiedEnd: now,
     };
 
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-
-    // 正式环境授权（上线前开启）
-    // const authKey = process.env.MID_PLATFORM_AUTH_KEY;
-    // if (authKey) {
-    //   headers['Authorization'] = `Bearer ${authKey}`;
-    // }
-
-    const response = await fetch(`${MID_PLATFORM_BASE_URL}${MID_PLATFORM_API_PATH}`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(requestBody),
-      signal: AbortSignal.timeout(30000),
-    });
-
-    if (!response.ok) {
-      throw new Error(`中台接口返回 ${response.status}`);
-    }
-
-    const result: MidPlatformResponse = await response.json();
+    const result = await fetchProductPage(requestBody);
 
     if (result.resultCode !== undefined && result.resultCode !== 0) {
       throw new Error(`中台接口错误: ${result.resultStr || '未知错误'}`);
@@ -259,11 +270,36 @@ async function syncProductsFromMidPlatform() {
 
 export async function POST() {
   try {
+    // 先测试授权是否可用
+    try {
+      await getMidPlatformToken();
+    } catch (err) {
+      const authMsg = (err as Error).message;
+      // 记录授权失败日志
+      const client = getSupabaseClient();
+      await client.from('sync_logs').insert({
+        sync_type: 'FULL',
+        company_id: 'c-default',
+        total_count: 0,
+        success_count: 0,
+        fail_count: 1,
+        status: 'failed',
+        message: `授权失败: ${authMsg}`,
+      });
+      return fail(
+        `中台授权失败: ${authMsg}。请检查 MID_PLATFORM_CLIENT_ID 和 MID_PLATFORM_CLIENT_SECRET 配置是否正确。`,
+        401
+      );
+    }
+
     const result = await syncProductsFromMidPlatform();
 
     return ok(result, `同步完成：更新/新增 ${result.synced} 条，失败 ${result.failed} 条，标记删除 ${result.marked_deleted} 条`);
   } catch (e) {
     const msg = (e as Error).message;
+    if (msg.includes('授权') || msg.includes('401') || msg.includes('token')) {
+      return fail(`中台授权失败: ${msg}`, 401);
+    }
     if (msg.includes('fetch') || msg.includes('connect') || msg.includes('ECONNREFUSED') || msg.includes('timeout')) {
       return fail(`无法连接数据中台: ${msg}`, 502);
     }
