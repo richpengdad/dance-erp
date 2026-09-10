@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Package, RefreshCw, Cloud, Store as StoreIcon } from 'lucide-react';
+import { Package, RefreshCw, Cloud, Store as StoreIcon, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useApiList, apiCall } from '@/hooks/use-api';
 import { DataTable, Th, Td } from '@/components/layout/data-table';
-import type { Product, Company, Brand, Store } from '@/lib/types';
+import type { Product, Company, Brand, Store, ProductVariant } from '@/lib/types';
 
 const statusLabels: Record<string, { text: string; color: string }> = {
   draft: { text: '草稿', color: 'bg-gray-100 text-gray-500' },
@@ -44,6 +44,10 @@ export default function ProductsListPage() {
   const [stores, setStores] = useState<Store[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  const [variantOpen, setVariantOpen] = useState(false);
+  const [variantProduct, setVariantProduct] = useState<Product | null>(null);
+  const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [variantLoading, setVariantLoading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -69,6 +73,19 @@ export default function ProductsListPage() {
       prev.includes(storeId) ? prev.filter((id) => id !== storeId) : [...prev, storeId]
     );
     setPage(1);
+  };
+
+  const handleViewVariants = async (product: Product) => {
+    setVariantProduct(product);
+    setVariantOpen(true);
+    setVariantLoading(true);
+    const res = await apiCall<ProductVariant[]>(`/api/products/${product.id}/variants`, 'GET');
+    setVariantLoading(false);
+    if (res.success && res.data) {
+      setVariants(res.data);
+    } else {
+      setVariants([]);
+    }
   };
 
   const handleSync = async () => {
@@ -106,7 +123,7 @@ export default function ProductsListPage() {
       <DataTable
         searchValue={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
-        searchPlaceholder="搜索 SKU、产品名称..."
+        searchPlaceholder="搜索产品SKU、名称、规格SKU..."
         filters={
           <>
             <select value={companyFilter} onChange={(e) => { setCompanyFilter(e.target.value); setPage(1); }} className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
@@ -130,7 +147,7 @@ export default function ProductsListPage() {
         pageSize={20}
         total={total}
         onPageChange={setPage}
-        columns={<><Th>SKU</Th><Th>产品名称</Th><Th>分类</Th><Th>品牌</Th><Th>规格数</Th><Th>上架店铺数</Th><Th>最新上架</Th><Th>同步时间</Th><Th>状态</Th></>}
+        columns={<><Th>SKU</Th><Th>产品名称</Th><Th>分类</Th><Th>品牌</Th><Th>规格数</Th><Th>上架店铺数</Th><Th>最新上架</Th><Th>同步时间</Th><Th>状态</Th><Th>操作</Th></>}
       >
         {data.map((p) => (
           <tr key={p.id} className="border-b border-border hover:bg-muted/30 transition-colors">
@@ -147,6 +164,11 @@ export default function ProductsListPage() {
             <Td className="text-sm text-muted-foreground">{formatRelativeTime(p.last_listed_at)}</Td>
             <Td className="text-sm text-muted-foreground"><span title={p.sync_at || ''}>{formatRelativeTime(p.sync_at)}</span></Td>
             <Td><span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusLabels[p.status]?.color}`}>{statusLabels[p.status]?.text}</span></Td>
+            <Td>
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleViewVariants(p)}>
+                <Eye className="h-3.5 w-3.5 mr-1" />规格
+              </Button>
+            </Td>
           </tr>
         ))}
       </DataTable>
@@ -185,6 +207,85 @@ export default function ProductsListPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setSyncOpen(false)}>取消</Button>
             <Button onClick={handleSync} disabled={syncing}>{syncing ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />同步中...</> : '开始同步'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Variant Detail Dialog */}
+      <Dialog open={variantOpen} onOpenChange={setVariantOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle>
+              <Package className="inline mr-2 h-5 w-5 text-muted-foreground" />
+              {variantProduct?.name || '产品规格'}
+            </DialogTitle>
+          </DialogHeader>
+
+          {variantLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : variants.length === 0 ? (
+            <div className="py-8 text-center text-sm text-muted-foreground">
+              该产品暂无规格信息
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto space-y-4">
+              {/* Summary: colors and sizes */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-xs font-medium text-muted-foreground mb-2">颜色 ({new Set(variants.map((v) => (v.attributes as Record<string, unknown>)?.color).filter(Boolean)).size})</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[...new Set(variants.map((v) => (v.attributes as Record<string, unknown>)?.color).filter(Boolean))].map((color) => (
+                      <span key={String(color)} className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs">{String(color)}</span>
+                    ))}
+                  </div>
+                </div>
+                <div className="rounded-lg border border-border p-3">
+                  <div className="text-xs font-medium text-muted-foreground mb-2">尺码 ({new Set(variants.map((v) => (v.attributes as Record<string, unknown>)?.size).filter(Boolean)).size})</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[...new Set(variants.map((v) => (v.attributes as Record<string, unknown>)?.size).filter(Boolean))].map((size) => (
+                      <span key={String(size)} className="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs">{String(size)}</span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Variant table */}
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-xs text-muted-foreground">
+                    <th className="py-2 px-2 text-left font-medium">SKU</th>
+                    <th className="py-2 px-2 text-left font-medium">颜色</th>
+                    <th className="py-2 px-2 text-left font-medium">尺码</th>
+                    <th className="py-2 px-2 text-left font-medium">状态</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {variants.map((v) => {
+                    const color = (v.attributes as Record<string, unknown>)?.color;
+                    const size = (v.attributes as Record<string, unknown>)?.size;
+                    return (
+                      <tr key={v.id} className="border-b border-border/50 hover:bg-muted/20">
+                        <td className="py-1.5 px-2 font-mono text-xs">{v.sku}</td>
+                        <td className="py-1.5 px-2">{color ? String(color) : '-'}</td>
+                        <td className="py-1.5 px-2">{size ? String(size) : '-'}</td>
+                        <td className="py-1.5 px-2">
+                          <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${v.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-500'}`}>
+                            {v.is_active ? '启用' : '停用'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <div className="text-xs text-muted-foreground">共 {variants.length} 个规格</div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setVariantOpen(false)}>关闭</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

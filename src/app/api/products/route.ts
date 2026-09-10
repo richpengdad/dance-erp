@@ -29,7 +29,23 @@ export async function GET(request: Request) {
     let query = client.from('products').select('*, brand:brands(id, name), company:companies(id, name, code)', { count: 'exact' });
 
     if (params.search) {
-      query = query.or(`sku.ilike.%${params.search}%,name.ilike.%${params.search}%,name_en.ilike.%${params.search}%`);
+      // Also search in product_variants.sku to find matching product IDs
+      const { data: variantMatches } = await client
+        .from('product_variants')
+        .select('product_id')
+        .ilike('sku', `%${params.search}%`);
+
+      const variantProductIds = [...new Set((variantMatches || []).map((v: { product_id: string }) => v.product_id))];
+
+      const orConditions = [
+        `sku.ilike.%${params.search}%`,
+        `name.ilike.%${params.search}%`,
+        `name_en.ilike.%${params.search}%`,
+      ];
+      if (variantProductIds.length > 0) {
+        orConditions.push(`id.in.(${variantProductIds.join(',')})`);
+      }
+      query = query.or(orConditions.join(','));
     }
     if (params.companyId) query = query.eq('company_id', params.companyId);
     if (params.brandId) query = query.eq('brand_id', params.brandId);
