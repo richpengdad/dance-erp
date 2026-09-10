@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +44,12 @@ const navGroups: NavGroup[] = [
       { title: '币种汇率', href: '/products/currencies', icon: DollarSign },
       { title: '素材管理', href: '/products/materials', icon: Image },
       { title: '定价引擎', href: '/products/pricing', icon: Calculator },
+    ],
+  },
+  {
+    title: '发货中心',
+    items: [
+      { title: 'FBA 发货', href: '/fba-shipments', icon: Truck },
     ],
   },
 ];

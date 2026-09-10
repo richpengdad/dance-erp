@@ -1,0 +1,167 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseClient } from '@/storage/database/supabase-client';
+import { ok, fail } from '@/lib/api';
+import * as XLSX from 'xlsx';
+
+// POST /api/fba-shipments/[id]/generate — generate 3 Excel files
+export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const client = getSupabaseClient();
+    const { id } = await params;
+
+    // 获取发货计划
+    const { data: shipment } = await client
+      .from('fba_shipments')
+      .select('*, shop:stores(id, name, code)')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!shipment) return fail('发货计划不存在', 404);
+
+    // 获取 items（按 sort_order 排序，排除 mapping_failed 的行？不，保留全部）
+    const { data: items } = await client
+      .from('fba_shipment_items')
+      .select('*')
+      .eq('shipment_id', id)
+      .order('sort_order', { ascending: true });
+
+    const itemList = items || [];
+    if (itemList.length === 0) return fail('没有发货明细数据');
+
+    // 获取 boxes
+    const { data: boxes } = await client
+      .from('fba_shipment_boxes')
+      .select('*')
+      .eq('shipment_id', id)
+      .order('box_no', { ascending: true });
+
+    const boxList = boxes || [];
+    const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+
+    // ==================== 1. 亚马逊上传模板 ====================
+    const amazonWs = XLSX.utils.book_new();
+
+    // 固定行
+    const amazonData: (string | number)[][] = [
+      ['Default prep owner', 'Seller'],
+      ['Default labeling owner', 'Seller'],
+      [],
+      ['Merchant SKU', 'Quantity', 'Expiration date', 'Manufacturing lot code', 'Units per box', 'Number of boxes', 'Box length (in)', 'Box width (in)', 'Box height (in)', 'Box weight (lb)'],
+    ];
+
+    // 数据行
+    for (const item of itemList) {
+      const it = item as Record<string, unknown>;
+      amazonData.push([
+        String(it.merchant_sku || ''),
+        Number(it.actual_qty) || 0,
+        '', '', '', '', '', '', '', '',
+      ]);
+    }
+
+    const amazonSheet = XLSX.utils.aoa_to_sheet(amazonData);
+    XLSX.utils.book_append_sheet(amazonWs, amazonSheet, 'Create workflow – template');
+
+    // ==================== 2. 聚水潭上传模板 ====================
+    const jstData: (string | number)[][] = [
+      ['商品编码', '数量', '产品'],
+    ];
+
+    for (const item of itemList) {
+      const it = item as Record<string, unknown>;
+      jstData.push([
+        String(it.original_sku || ''),
+        Number(it.actual_qty) || 0,
+        String(it.product_name || ''),
+      ]);
+    }
+
+    const jstSheet = XLSX.utils.aoa_to_sheet(jstData);
+    const jstWs = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(jstWs, jstSheet, 'Sheet1');
+
+    // ==================== 3. 标签组模板 ====================
+    const labelData: (string | number)[][] = [
+      ['No.', 'FNSKU', 'Merchant SKU', '产品', '单箱数量', '总数量', '包装盒'],
+    ];
+
+    let no = 1;
+    for (const item of itemList) {
+      const it = item as Record<string, unknown>;
+      labelData.push([
+        no++,
+        String(it.fnsku || ''),
+        String(it.merchant_sku || ''),
+        String(it.product_name || ''),
+        Number(it.units_per_box) || 0,
+        Number(it.total_qty) || 0,
+        String(it.package_type || ''),
+      ]);
+    }
+
+    const labelSheet = XLSX.utils.aoa_to_sheet(labelData);
+    const labelWs = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(labelWs, labelSheet, '标签组');
+
+    // ==================== 生成 Buffer ====================
+    const amazonBuf = XLSX.write(amazonWs, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    const jstBuf = XLSX.write(jstWs, { type: 'buffer', bookType: 'xls' }) as Buffer;
+    const labelBuf = XLSX.write(labelWs, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+
+    // 文件信息（base64 编码，前端可预览和下载）
+    const files = [
+      {
+        name: `amazon_upload_${dateStr}.xlsx`,
+        type: 'amazon',
+        size: amazonBuf.length,
+        data: amazonBuf.toString('base64'),
+        preview: amazonData.slice(3, 3 + Math.min(itemList.length, 20)).map((row) => ({
+          merchant_sku: row[0],
+          quantity: row[1],
+        })),
+      },
+      {
+        name: `jushuitan_upload_${dateStr}.xls`,
+        type: 'jushuitan',
+        size: jstBuf.length,
+        data: jstBuf.toString('base64'),
+        preview: jstData.slice(1, 1 + Math.min(itemList.length, 20)).map((row) => ({
+          original_sku: row[0],
+          quantity: row[1],
+          product_name: row[2],
+        })),
+      },
+      {
+        name: `label_group_${dateStr}.xlsx`,
+        type: 'label',
+        size: labelBuf.length,
+        data: labelBuf.toString('base64'),
+        preview: labelData.slice(1, 1 + Math.min(itemList.length, 20)).map((row) => ({
+          no: row[0],
+          fnsku: row[1],
+          merchant_sku: row[2],
+          product_name: row[3],
+          units_per_box: row[4],
+          total_qty: row[5],
+          package_type: row[6],
+        })),
+      },
+    ];
+
+    // 更新发货计划状态
+    await client
+      .from('fba_shipments')
+      .update({ status: 'generated', updated_at: new Date().toISOString() })
+      .eq('id', id);
+
+    return ok({
+      shipment_no: shipment.shipment_no,
+      plan_name: shipment.plan_name,
+      total_items: itemList.length,
+      total_boxes: boxList.length,
+      files,
+    }, '发货文件已生成');
+  } catch (e) {
+    return fail((e as Error).message, 500);
+  }
+}

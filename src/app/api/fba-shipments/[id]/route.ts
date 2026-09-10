@@ -1,0 +1,85 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseClient } from '@/storage/database/supabase-client';
+import { ok, fail } from '@/lib/api';
+import { kgToLb, cmToIn, calcVolumeCm3, calcVolumeIn3 } from '@/lib/fba-utils';
+
+// GET /api/fba-shipments/[id] — detail with items and boxes
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const client = getSupabaseClient();
+    const { id } = await params;
+
+    const { data: shipment, error } = await client
+      .from('fba_shipments')
+      .select('*, shop:stores(id, name, store_code)')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (error) throw new Error(error.message);
+    if (!shipment) return fail('发货计划不存在', 404);
+
+    // 获取 items
+    const { data: items } = await client
+      .from('fba_shipment_items')
+      .select('*')
+      .eq('shipment_id', id)
+      .order('sort_order', { ascending: true });
+
+    // 获取 boxes
+    const { data: boxes } = await client
+      .from('fba_shipment_boxes')
+      .select('*')
+      .eq('shipment_id', id)
+      .order('box_no', { ascending: true });
+
+    return ok({
+      ...shipment,
+      items: items || [],
+      boxes: boxes || [],
+    });
+  } catch (e) {
+    return fail((e as Error).message, 500);
+  }
+}
+
+// PUT /api/fba-shipments/[id] — update (e.g. status, plan_name)
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const client = getSupabaseClient();
+    const { id } = await params;
+    const body = await request.json();
+
+    const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() };
+    if (body.status) updateData.status = body.status;
+    if (body.plan_name) updateData.plan_name = body.plan_name;
+
+    const { data, error } = await client
+      .from('fba_shipments')
+      .update(updateData)
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error) throw new Error(error.message);
+    return ok(data);
+  } catch (e) {
+    return fail((e as Error).message, 500);
+  }
+}
+
+// DELETE /api/fba-shipments/[id] — delete (cascade items and boxes)
+export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const client = getSupabaseClient();
+    const { id } = await params;
+
+    await client.from('fba_shipment_boxes').delete().eq('shipment_id', id);
+    await client.from('fba_shipment_items').delete().eq('shipment_id', id);
+    const { error } = await client.from('fba_shipments').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+
+    return ok(null, '删除成功');
+  } catch (e) {
+    return fail((e as Error).message, 500);
+  }
+}

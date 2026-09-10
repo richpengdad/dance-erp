@@ -369,3 +369,85 @@ export const healthCheck = pgTable("health_check", {
   id: serial().notNull(),
   updated_at: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow(),
 });
+
+// ==================== FBA 发货管理 ====================
+
+// FBA 发货计划主表
+export const fbaShipments = pgTable("fba_shipments", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  shipment_no: varchar("shipment_no", { length: 50 }).notNull().unique(),
+  shop_id: varchar("shop_id", { length: 36 }).notNull(),
+  company_id: varchar("company_id", { length: 36 }).notNull(),
+  status: varchar("status", { length: 20 }).default("draft").notNull(), // draft | boxed | generated | shipped
+  plan_name: varchar("plan_name", { length: 200 }).notNull(),
+  total_items: integer("total_items").default(0).notNull(),
+  total_boxes: integer("total_boxes").default(0).notNull(),
+  total_weight_kg: numeric("total_weight_kg", { precision: 12, scale: 2 }),
+  total_weight_lb: numeric("total_weight_lb", { precision: 12, scale: 2 }),
+  total_volume_cm3: numeric("total_volume_cm3", { precision: 14, scale: 2 }),
+  total_volume_in3: numeric("total_volume_in3", { precision: 14, scale: 2 }),
+  original_excel: varchar("original_excel", { length: 500 }),
+  created_by: varchar("created_by", { length: 36 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("fba_shipments_shop_id_idx").on(table.shop_id),
+  index("fba_shipments_company_id_idx").on(table.company_id),
+  index("fba_shipments_status_idx").on(table.status),
+]);
+
+// FBA 发货计划明细
+export const fbaShipmentItems = pgTable("fba_shipment_items", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  shipment_id: varchar("shipment_id", { length: 36 }).notNull(),
+  fnsku: varchar("fnsku", { length: 100 }),
+  merchant_sku: varchar("merchant_sku", { length: 200 }).notNull(),
+  product_name: varchar("product_name", { length: 500 }),
+  asin: varchar("asin", { length: 50 }),
+  price: numeric("price", { precision: 12, scale: 2 }),
+  inbound: integer("inbound").default(0),
+  available: integer("available").default(0),
+  fc_transfer: integer("fc_transfer").default(0),
+  awd_stock: integer("awd_stock").default(0),
+  total_stock: integer("total_stock").default(0),
+  sales_30d: integer("sales_30d").default(0),
+  sellable_days: numeric("sellable_days", { precision: 10, scale: 2 }),
+  suggested_qty: integer("suggested_qty").default(0),
+  actual_qty: integer("actual_qty").notNull(),
+  units_per_box: integer("units_per_box").default(0),
+  total_qty: integer("total_qty").default(0),
+  package_type: varchar("package_type", { length: 50 }),
+  product_id: varchar("product_id", { length: 36 }),
+  variant_id: varchar("variant_id", { length: 36 }),
+  original_sku: varchar("original_sku", { length: 200 }),
+  mapping_status: varchar("mapping_status", { length: 20 }).default("pending").notNull(), // pending | mapped | failed
+  sort_order: integer("sort_order").notNull(),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("fba_shipment_items_shipment_id_idx").on(table.shipment_id),
+  index("fba_shipment_items_merchant_sku_idx").on(table.merchant_sku),
+  index("fba_shipment_items_sort_order_idx").on(table.sort_order),
+]);
+
+// FBA 装箱信息
+export const fbaShipmentBoxes = pgTable("fba_shipment_boxes", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  shipment_id: varchar("shipment_id", { length: 36 }).notNull(),
+  box_no: varchar("box_no", { length: 50 }).notNull(),
+  weight_kg: numeric("weight_kg", { precision: 10, scale: 2 }).notNull(),
+  length_cm: numeric("length_cm", { precision: 10, scale: 2 }).notNull(),
+  width_cm: numeric("width_cm", { precision: 10, scale: 2 }).notNull(),
+  height_cm: numeric("height_cm", { precision: 10, scale: 2 }).notNull(),
+  weight_lb: numeric("weight_lb", { precision: 10, scale: 2 }),
+  length_in: numeric("length_in", { precision: 10, scale: 2 }),
+  width_in: numeric("width_in", { precision: 10, scale: 2 }),
+  height_in: numeric("height_in", { precision: 10, scale: 2 }),
+  volume_cm3: numeric("volume_cm3", { precision: 14, scale: 2 }),
+  volume_in3: numeric("volume_in3", { precision: 14, scale: 2 }),
+  items: jsonb("items"), // [{ item_id, merchant_sku, original_sku, quantity }]
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("fba_shipment_boxes_shipment_id_idx").on(table.shipment_id),
+]);

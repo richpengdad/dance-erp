@@ -289,6 +289,78 @@ export interface SyncLog {
   created_at: string;
 }
 
+// ==================== FBA 发货管理 ====================
+
+export interface FbaShipment {
+  id: string;
+  shipment_no: string;
+  shop_id: string;
+  company_id: string;
+  status: 'draft' | 'boxed' | 'generated' | 'shipped';
+  plan_name: string;
+  total_items: number;
+  total_boxes: number;
+  total_weight_kg: string | null;
+  total_weight_lb: string | null;
+  total_volume_cm3: string | null;
+  total_volume_in3: string | null;
+  original_excel: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  shop?: Store;
+  items?: FbaShipmentItem[];
+  boxes?: FbaShipmentBox[];
+}
+
+export interface FbaShipmentItem {
+  id: string;
+  shipment_id: string;
+  fnsku: string | null;
+  merchant_sku: string;
+  product_name: string | null;
+  asin: string | null;
+  price: string | null;
+  inbound: number;
+  available: number;
+  fc_transfer: number;
+  awd_stock: number;
+  total_stock: number;
+  sales_30d: number;
+  sellable_days: string | null;
+  suggested_qty: number;
+  actual_qty: number;
+  units_per_box: number;
+  total_qty: number;
+  package_type: string | null;
+  product_id: string | null;
+  variant_id: string | null;
+  original_sku: string | null;
+  mapping_status: 'pending' | 'mapped' | 'failed';
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FbaShipmentBox {
+  id: string;
+  shipment_id: string;
+  box_no: string;
+  weight_kg: string;
+  length_cm: string;
+  width_cm: string;
+  height_cm: string;
+  weight_lb: string | null;
+  length_in: string | null;
+  width_in: string | null;
+  height_in: string | null;
+  volume_cm3: string | null;
+  volume_in3: string | null;
+  items: Array<{ item_id: string; merchant_sku: string; original_sku: string | null; quantity: number }> | null;
+  created_at: string;
+  updated_at: string;
+}
+
 // ==================== API Response Types ====================
 
 export interface ApiResponse<T = unknown> {

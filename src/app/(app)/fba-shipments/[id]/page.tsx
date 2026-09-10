@@ -1,0 +1,425 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { apiCall } from '@/hooks/use-api';
+import type { FbaShipment, FbaShipmentItem, FbaShipmentBox } from '@/lib/types';
+import { PACKAGE_TYPES } from '@/lib/fba-utils';
+
+const statusLabels: Record<string, { text: string; color: string }> = {
+  draft: { text: '草稿', color: 'bg-gray-100 text-gray-600' },
+  boxed: { text: '已装箱', color: 'bg-blue-100 text-blue-700' },
+  generated: { text: '已生成文件', color: 'bg-emerald-100 text-emerald-700' },
+  shipped: { text: '已发货', color: 'bg-purple-100 text-purple-700' },
+};
+
+interface GeneratedFile {
+  name: string;
+  type: string;
+  size: number;
+  data: string;
+  preview: Array<Record<string, unknown>>;
+}
+
+export default function FbaShipmentDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const [shipment, setShipment] = useState<FbaShipment | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'items' | 'boxes' | 'files'>('items');
+
+  // Box dialog state
+  const [boxOpen, setBoxOpen] = useState(false);
+  const [boxForm, setBoxForm] = useState({ box_no: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '' });
+  const [boxItems, setBoxItems] = useState<Record<string, number>>({});
+  const [savingBox, setSavingBox] = useState(false);
+
+  // Generated files
+  const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
+  const [previewFile, setPreviewFile] = useState<GeneratedFile | null>(null);
+  const [generating, setGenerating] = useState(false);
+
+  useEffect(() => {
+    loadDetail();
+  }, [id]);
+
+  const loadDetail = async () => {
+    setLoading(true);
+    const res = await apiCall<FbaShipment>(`/api/fba-shipments/${id}`, 'GET');
+    setLoading(false);
+    if (res.success && res.data) {
+      setShipment(res.data);
+    }
+  };
+
+  const handleSaveBox = async () => {
+    setSavingBox(true);
+    const items = Object.entries(boxItems)
+      .filter(([, qty]) => qty > 0)
+      .map(([itemId, qty]) => {
+        const item = shipment?.items?.find((i) => i.id === itemId);
+        return {
+          item_id: itemId,
+          merchant_sku: item?.merchant_sku || '',
+          original_sku: item?.original_sku || null,
+          quantity: qty,
+        };
+      });
+
+    const res = await apiCall(`/api/fba-shipments/${id}/boxes`, 'POST', {
+      ...boxForm,
+      weight_kg: parseFloat(boxForm.weight_kg),
+      length_cm: parseFloat(boxForm.length_cm),
+      width_cm: parseFloat(boxForm.width_cm),
+      height_cm: parseFloat(boxForm.height_cm),
+      items,
+    });
+    setSavingBox(false);
+    if (res.success) {
+      setBoxOpen(false);
+      setBoxForm({ box_no: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '' });
+      setBoxItems({});
+      loadDetail();
+    } else {
+      alert(res.error || '保存失败');
+    }
+  };
+
+  const handleDeleteBox = async (boxId: string) => {
+    if (!confirm('确定删除此装箱数据？')) return;
+    const res = await apiCall(`/api/fba-shipments/${id}/boxes/${boxId}`, 'DELETE');
+    if (res.success) {
+      loadDetail();
+    }
+  };
+
+  const handleGenerate = async () => {
+    setGenerating(true);
+    const res = await apiCall<{ files: GeneratedFile[] }>(`/api/fba-shipments/${id}/generate`, 'POST');
+    setGenerating(false);
+    if (res.success && res.data) {
+      setGeneratedFiles(res.data.files);
+      setActiveTab('files');
+      loadDetail();
+    } else {
+      alert(res.error || '生成失败');
+    }
+  };
+
+  const handleDownload = (file: GeneratedFile) => {
+    const blob = new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file.name;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loading) {
+    return <div className="flex items-center justify-center py-12"><RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  }
+
+  if (!shipment) {
+    return <div className="text-center py-12 text-muted-foreground">发货计划不存在</div>;
+  }
+
+  const items = shipment.items || [];
+  const boxes = shipment.boxes || [];
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={() => router.push('/fba-shipments')}>
+          <ArrowLeft className="h-4 w-4 mr-1" />返回
+        </Button>
+        <div className="flex-1">
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold">{shipment.plan_name}</h1>
+            <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusLabels[shipment.status]?.color}`}>
+              {statusLabels[shipment.status]?.text}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            发货单号: {shipment.shipment_no} | 店铺: {shipment.shop?.name || '-'} | 商品数: {shipment.total_items} | 箱数: {shipment.total_boxes}
+            {shipment.total_weight_kg && ` | 总重量: ${shipment.total_weight_kg}kg / ${shipment.total_weight_lb}lb`}
+          </p>
+        </div>
+      </div>
+
+      {/* Action buttons */}
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" onClick={() => setBoxOpen(true)}>
+          <Plus className="h-4 w-4 mr-1" />添加装箱数据
+        </Button>
+        <Button variant="outline" size="sm" onClick={handleGenerate} disabled={generating || items.length === 0}>
+          {generating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发货文件</>}
+        </Button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1 border-b border-border">
+        <button
+          onClick={() => setActiveTab('items')}
+          className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'items' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+        >
+          <Package className="h-4 w-4" />发货明细 ({items.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('boxes')}
+          className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'boxes' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+        >
+          <Box className="h-4 w-4" />装箱信息 ({boxes.length})
+        </button>
+        <button
+          onClick={() => setActiveTab('files')}
+          className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'files' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+        >
+          <FileSpreadsheet className="h-4 w-4" />发货文件 ({generatedFiles.length})
+        </button>
+      </div>
+
+      {/* Tab content */}
+      {activeTab === 'items' && (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50">
+              <tr className="border-b border-border">
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">No.</th>
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">FNSKU</th>
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">店铺SKU</th>
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">原产品SKU</th>
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">产品名称</th>
+                <th className="py-2 px-3 text-right font-medium text-muted-foreground">数量</th>
+                <th className="py-2 px-3 text-right font-medium text-muted-foreground">单箱数量</th>
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">包装盒</th>
+                <th className="py-2 px-3 text-left font-medium text-muted-foreground">映射</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item: FbaShipmentItem) => (
+                <tr key={item.id} className={`border-b border-border/50 hover:bg-muted/20 ${item.mapping_status === 'failed' ? 'bg-red-50' : ''}`}>
+                  <td className="py-1.5 px-3 text-xs text-muted-foreground">{item.sort_order}</td>
+                  <td className="py-1.5 px-3 font-mono text-xs">{item.fnsku || '-'}</td>
+                  <td className="py-1.5 px-3 font-mono text-xs">{item.merchant_sku}</td>
+                  <td className="py-1.5 px-3 font-mono text-xs">
+                    {item.original_sku || '-'}
+                    {item.mapping_status === 'failed' && <span className="ml-1 text-red-600">未匹配</span>}
+                  </td>
+                  <td className="py-1.5 px-3">{item.product_name || '-'}</td>
+                  <td className="py-1.5 px-3 text-right font-mono">{item.actual_qty}</td>
+                  <td className="py-1.5 px-3 text-right font-mono">{item.units_per_box || '-'}</td>
+                  <td className="py-1.5 px-3">{item.package_type || '-'}</td>
+                  <td className="py-1.5 px-3">
+                    <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-xs ${item.mapping_status === 'mapped' ? 'bg-emerald-100 text-emerald-700' : item.mapping_status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-500'}`}>
+                      {item.mapping_status === 'mapped' ? '已映射' : item.mapping_status === 'failed' ? '失败' : '待处理'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {activeTab === 'boxes' && (
+        <div className="space-y-3">
+          {boxes.length === 0 ? (
+            <div className="text-center py-8 text-sm text-muted-foreground">
+              暂无装箱数据，点击「添加装箱数据」开始
+            </div>
+          ) : (
+            boxes.map((box: FbaShipmentBox) => (
+              <div key={box.id} className="rounded-lg border border-border p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-medium">{box.box_no}</span>
+                  <Button variant="ghost" size="sm" className="h-7 text-red-600 hover:text-red-700" onClick={() => handleDeleteBox(box.id)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-4 gap-3 text-sm">
+                  <div>
+                    <span className="text-xs text-muted-foreground">重量</span>
+                    <p>{box.weight_kg}kg = {box.weight_lb}lb</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">尺寸(cm)</span>
+                    <p>{box.length_cm} x {box.width_cm} x {box.height_cm}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">尺寸(in)</span>
+                    <p>{box.length_in} x {box.width_in} x {box.height_in}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">体积</span>
+                    <p>{box.volume_cm3}cm3 / {box.volume_in3}in3</p>
+                  </div>
+                </div>
+                {box.items && box.items.length > 0 && (
+                  <div className="mt-2 text-xs text-muted-foreground border-t border-border pt-2">
+                    箱内商品: {box.items.map((bi, idx) => (
+                      <span key={idx}>{idx > 0 ? ', ' : ''}{bi.merchant_sku} ({bi.original_sku || '-'}) x{bi.quantity}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {activeTab === 'files' && (
+        <div className="space-y-3">
+          {generatedFiles.length === 0 ? (
+            <div className="text-center py-8 text-sm text-muted-foreground">
+              暂无生成文件，点击「生成发货文件」创建
+            </div>
+          ) : (
+            <div className="rounded-lg border border-border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50">
+                  <tr className="border-b border-border">
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">文件名</th>
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">用途</th>
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">大小</th>
+                    <th className="py-2 px-3 text-right font-medium text-muted-foreground">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {generatedFiles.map((file) => (
+                    <tr key={file.name} className="border-b border-border/50 hover:bg-muted/20">
+                      <td className="py-2 px-3 font-mono text-xs">{file.name}</td>
+                      <td className="py-2 px-3">
+                        {file.type === 'amazon' ? '亚马逊上传' : file.type === 'jushuitan' ? '聚水潭上传' : '标签组'}
+                      </td>
+                      <td className="py-2 px-3 text-xs">{(file.size / 1024).toFixed(1)} KB</td>
+                      <td className="py-2 px-3 text-right">
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setPreviewFile(file)}>
+                          <Eye className="h-3.5 w-3.5 mr-1" />预览
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleDownload(file)}>
+                          <Download className="h-3.5 w-3.5 mr-1" />下载
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add Box Dialog */}
+      <Dialog open={boxOpen} onOpenChange={setBoxOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>添加装箱数据</DialogTitle></DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm font-medium mb-1 block">箱号</label>
+                <input value={boxForm.box_no} onChange={(e) => setBoxForm({ ...boxForm, box_no: e.target.value })} placeholder="如 Box-1" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">重量 (kg)</label>
+                <input type="number" step="0.01" value={boxForm.weight_kg} onChange={(e) => setBoxForm({ ...boxForm, weight_kg: e.target.value })} placeholder="如 12.5" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">长 (cm)</label>
+                <input type="number" step="0.01" value={boxForm.length_cm} onChange={(e) => setBoxForm({ ...boxForm, length_cm: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">宽 (cm)</label>
+                <input type="number" step="0.01" value={boxForm.width_cm} onChange={(e) => setBoxForm({ ...boxForm, width_cm: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">高 (cm)</label>
+                <input type="number" step="0.01" value={boxForm.height_cm} onChange={(e) => setBoxForm({ ...boxForm, height_cm: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-2 block">箱内商品分配</label>
+              <div className="max-h-48 overflow-y-auto rounded-lg border border-border">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 sticky top-0">
+                    <tr className="border-b border-border">
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">店铺SKU</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">产品名称</th>
+                      <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">发货数量</th>
+                      <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">本箱数量</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((item) => (
+                      <tr key={item.id} className="border-b border-border/50">
+                        <td className="py-1 px-2 font-mono text-xs">{item.merchant_sku}</td>
+                        <td className="py-1 px-2 text-xs truncate max-w-32">{item.product_name || '-'}</td>
+                        <td className="py-1 px-2 text-right text-xs">{item.actual_qty}</td>
+                        <td className="py-1 px-2 text-right">
+                          <input
+                            type="number"
+                            min="0"
+                            max={item.actual_qty}
+                            value={boxItems[item.id] || 0}
+                            onChange={(e) => setBoxItems({ ...boxItems, [item.id]: parseInt(e.target.value) || 0 })}
+                            className="h-7 w-16 rounded border border-input bg-background px-2 text-xs text-right"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBoxOpen(false)}>取消</Button>
+            <Button onClick={handleSaveBox} disabled={savingBox || !boxForm.box_no || !boxForm.weight_kg}>
+              {savingBox ? '保存中...' : '确认保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* File Preview Dialog */}
+      <Dialog open={!!previewFile} onOpenChange={(open) => !open && setPreviewFile(null)}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{previewFile?.name}</DialogTitle>
+          </DialogHeader>
+          <div className="py-2">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50">
+                <tr className="border-b border-border">
+                  {previewFile?.preview?.[0] && Object.keys(previewFile.preview[0]).map((key) => (
+                    <th key={key} className="py-2 px-3 text-left font-medium text-muted-foreground">{key}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {previewFile?.preview?.map((row, idx) => (
+                  <tr key={idx} className="border-b border-border/50">
+                    {Object.values(row).map((val, vidx) => (
+                      <td key={vidx} className="py-1.5 px-3 font-mono text-xs">{String(val)}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="mt-2 text-xs text-muted-foreground">仅显示前 {Math.min(previewFile?.preview?.length || 0, 20)} 行预览</div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPreviewFile(null)}>关闭</Button>
+            {previewFile && <Button onClick={() => handleDownload(previewFile)}><Download className="h-4 w-4 mr-1" />下载</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
