@@ -33,7 +33,7 @@ export async function getMidPlatformToken(): Promise<string> {
   }
 
   // 重新获取 token
-  const baseUrl = process.env.MID_PLATFORM_URL || 'http://120.24.111.67:8001';
+  const baseUrl = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
   const clientId = process.env.MID_PLATFORM_CLIENT_ID || 'daydance-wm';
   const clientSecret =
     process.env.MID_PLATFORM_CLIENT_SECRET ||

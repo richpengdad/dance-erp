@@ -61,7 +61,7 @@ async function fetchProductPage(
   requestBody: Record<string, unknown>,
   retryCount = 0
 ): Promise<MidPlatformResponse> {
-  const baseUrl = process.env.MID_PLATFORM_URL || 'http://120.24.111.67:8001';
+  const baseUrl = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
   const apiPath = '/openapi/v1/doas/product/page';
   const accessToken = await getMidPlatformToken();
 
