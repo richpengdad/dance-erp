@@ -94,7 +94,9 @@ export default function StoresPage() {
     if (res.success) { setDeleteId(null); refresh(); } else alert(res.error);
   };
 
-  const filteredBrands = brands.filter((b) => !form.company_id || b.company_id === form.company_id);
+  const filteredBrands = editing
+    ? brands
+    : brands.filter((b) => !form.company_id || b.company_id === form.company_id);
   const selectedOperatorUsers = users.filter((u) => selectedOperatorIds.includes(u.id));
 
   return (
