@@ -1,6 +1,7 @@
--- Phoeswan-Amazon 店铺产品批量上架
+-- Phoeswan-Amazon 店铺产品批量上架 (修正版)
 -- 店铺 ID: ba8f2bb3-0567-4ddf-9a54-b4008ca97596
--- 规则: 中台 SKU 找不到则跳过, 同一中台 SKU 多次出现取最后一行
+-- 规则: 中台 SKU 匹配 product_variants.sku (规格级别), 找不到则跳过
+--       同一中台 SKU 多次出现取最后一行
 
 BEGIN;
 
@@ -917,7 +918,7 @@ INSERT INTO _sku_mapping (store_sku, mid_platform_sku) VALUES
 ('1WKCH25004V52PH','1WKCH25004V52'),
 ('1WKCH25004W2SPH','1WKCH25004W2S'),
 ('1WKCH25004W2MPH','1WKCH25004W2M'),
-('1WKCH25004W20PH','1WKCH25004W20'),
+('1WKCH25004W20PH-A','1WKCH25004W20'),
 ('1WKCH25004W21PH','1WKCH25004W21'),
 ('1WKCH25004W22PH','1WKCH25004W22'),
 ('1WKCH25004W4SPH','1WKCH25004W4S'),
@@ -1131,29 +1132,49 @@ SELECT DISTINCT ON (mid_platform_sku) store_sku, mid_platform_sku
 FROM _sku_mapping
 ORDER BY mid_platform_sku, row_num DESC;
 
--- 4. 关联 products 表, 找不到的跳过
+-- 4. 关联 product_variants 表 (规格级别匹配), 找不到的跳过
+-- 先创建 store_products (每个 product 只创建一条)
 INSERT INTO store_products (id, store_id, product_id, platform_product_id, currency, status, created_at, updated_at)
 SELECT
   gen_random_uuid(),
   'ba8f2bb3-0567-4ddf-9a54-b4008ca97596',
-  p.id,
+  pv.product_id,
   m.store_sku,
   'USD',
   'pending',
   now(),
   now()
 FROM _sku_dedup m
-JOIN products p ON p.mid_platform_id = m.mid_platform_sku
+JOIN product_variants pv ON pv.sku = m.mid_platform_sku
 ON CONFLICT DO NOTHING;
 
--- 5. 统计结果
+-- 5. 创建 shop_product_variants 关联 (每个规格一条, 带 shop_sku)
+INSERT INTO shop_product_variants (id, store_product_id, product_variant_id, shop_sku, status, created_at, updated_at)
+SELECT
+  gen_random_uuid(),
+  sp.id,
+  pv.id,
+  m.store_sku,
+  'pending',
+  now(),
+  now()
+FROM _sku_dedup m
+JOIN product_variants pv ON pv.sku = m.mid_platform_sku
+JOIN store_products sp ON sp.store_id = 'ba8f2bb3-0567-4ddf-9a54-b4008ca97596' AND sp.product_id = pv.product_id
+ON CONFLICT DO NOTHING;
+
+-- 6. 统计结果
 SELECT
   '对照表总行数' AS label, COUNT(*)::text AS value FROM _sku_mapping
 UNION ALL
 SELECT '去重后行数', COUNT(*)::text FROM _sku_dedup
 UNION ALL
-SELECT '成功上架', COUNT(*)::text FROM store_products WHERE store_id = 'ba8f2bb3-0567-4ddf-9a54-b4008ca97596'
+SELECT '匹配到规格', (SELECT COUNT(*) FROM _sku_dedup m JOIN product_variants pv ON pv.sku = m.mid_platform_sku)::text
 UNION ALL
-SELECT '中台未匹配', (COUNT(*) - (SELECT COUNT(*) FROM _sku_dedup m JOIN products p ON p.mid_platform_id = m.mid_platform_sku))::text FROM _sku_dedup;
+SELECT '未匹配规格', (SELECT COUNT(*) FROM _sku_dedup m LEFT JOIN product_variants pv ON pv.sku = m.mid_platform_sku WHERE pv.id IS NULL)::text
+UNION ALL
+SELECT 'store_products', COUNT(*)::text FROM store_products WHERE store_id = 'ba8f2bb3-0567-4ddf-9a54-b4008ca97596'
+UNION ALL
+SELECT 'shop_product_variants', (SELECT COUNT(*) FROM shop_product_variants spv JOIN store_products sp ON spv.store_product_id = sp.id WHERE sp.store_id = 'ba8f2bb3-0567-4ddf-9a54-b4008ca97596')::text;
 
 COMMIT;
