@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, Fragment } from 'react';
-import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package } from 'lucide-react';
+import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +11,7 @@ import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, A
 import { useApiList, apiCall } from '@/hooks/use-api';
 import { DataTable, Th, Td } from '@/components/layout/data-table';
 import type { StoreProduct, Store, Product, ProductVariant } from '@/lib/types';
+import * as XLSX from 'xlsx';
 
 const statusLabels: Record<string, { text: string; color: string }> = {
   pending: { text: '待上架', color: 'bg-gray-100 text-gray-500' },
@@ -53,6 +54,28 @@ export default function StoreProductsPage() {
   // Edit dialog variant state
   const [editVariants, setEditVariants] = useState<VariantRow[]>([]);
   const [editForm, setEditForm] = useState({ listing_title: '', listing_url: '', status: 'pending' });
+
+  // Import dialog state
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importStoreId, setImportStoreId] = useState('');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    storeName: string;
+    productCount: number;
+    variantCount: number;
+    unmatchedCount: number;
+    duplicateCount: number;
+    unmatchedRows: { rowIndex: number; shopSku: string; midSku: string; reason: string }[];
+  } | null>(null);
+  const [showUnmatched, setShowUnmatched] = useState(false);
+
+  // Clear dialog state
+  const [clearDialogOpen, setClearDialogOpen] = useState(false);
+  const [clearStoreId, setClearStoreId] = useState('');
+  const [clearPreview, setClearPreview] = useState<{ storeName: string; productCount: number; variantCount: number } | null>(null);
+  const [clearing, setClearing] = useState(false);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const storeIdsParam = storeFilter.length > 0 ? storeFilter.join(',') : undefined;
   const listStoreCurrency = stores.find((s) => s.id === listStoreId)?.currency || 'USD';
@@ -223,6 +246,101 @@ export default function StoreProductsPage() {
     if (res.success) { setDeleteId(null); refresh(); } else alert(res.error);
   };
 
+  // === Import ===
+  const openImportDialog = () => {
+    setImportDialogOpen(true);
+    setImportStoreId('');
+    setImportFile(null);
+    setImportResult(null);
+    setShowUnmatched(false);
+  };
+
+  const downloadImportTemplate = () => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['店铺SKU', '中台SKU'],
+      ['k11-001', 'BL-LEO-BLK-S'],
+      ['k11-002', 'BL-LEO-BLK-M'],
+    ]);
+    ws['!cols'] = [{ wch: 20 }, { wch: 20 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '导入模板');
+    XLSX.writeFile(wb, 'store_product_import_template.xlsx');
+  };
+
+  const downloadFailedRecords = () => {
+    if (!importResult?.unmatchedRows?.length) return;
+    const ws = XLSX.utils.json_to_sheet(importResult.unmatchedRows.map(r => ({
+      'Excel行号': `第${r.rowIndex}行`,
+      '店铺SKU': r.shopSku,
+      '中台SKU': r.midSku,
+      '失败原因': r.reason,
+    })));
+    ws['!cols'] = [{ wch: 12 }, { wch: 20 }, { wch: 20 }, { wch: 20 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '未匹配记录');
+    XLSX.writeFile(wb, `import_failed_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.xlsx`);
+  };
+
+  const handleImport = async () => {
+    if (!importStoreId) { alert('请选择店铺'); return; }
+    if (!importFile) { alert('请上传 Excel 文件'); return; }
+    setImporting(true);
+    try {
+      const formData = new FormData();
+      formData.append('shopId', importStoreId);
+      formData.append('file', importFile);
+      const res = await fetch('/api/store-products/import', { method: 'POST', body: formData });
+      const json = await res.json();
+      if (json.success) {
+        setImportResult(json.data);
+        refresh();
+      } else {
+        alert(json.error || '导入失败');
+      }
+    } catch {
+      alert('导入失败，请检查网络或文件格式');
+    }
+    setImporting(false);
+  };
+
+  // === Batch Clear ===
+  const openClearDialog = () => {
+    setClearDialogOpen(true);
+    setClearStoreId('');
+    setClearPreview(null);
+  };
+
+  const handleClearStoreChange = async (storeId: string) => {
+    setClearStoreId(storeId);
+    if (storeId) {
+      const res = await apiCall<{ storeName: string; productCount: number; variantCount: number }>(`/api/store-products/clear?shopId=${storeId}`, 'GET');
+      if (res.success && res.data) setClearPreview(res.data);
+      else setClearPreview(null);
+    } else {
+      setClearPreview(null);
+    }
+  };
+
+  const handleClear = async () => {
+    if (!clearStoreId) { alert('请选择店铺'); return; }
+    setClearing(true);
+    try {
+      const res = await apiCall<{ storeName: string; clearedProducts: number; clearedVariants: number }>(`/api/store-products/clear`, 'POST', { shopId: clearStoreId });
+      if (res.success) {
+        setClearConfirmOpen(false);
+        setClearDialogOpen(false);
+        const d = res.data;
+        alert(`清除完成：已删除 ${d?.clearedProducts || 0} 款产品关联、${d?.clearedVariants || 0} 个规格关联`);
+        refresh();
+      } else {
+        alert(res.error || '清除失败');
+      }
+    } catch {
+      alert('清除失败，请重试');
+    }
+    setClearing(false);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -230,7 +348,11 @@ export default function StoreProductsPage() {
           <h1 className="text-2xl font-bold">店铺产品管理</h1>
           <p className="mt-1 text-sm text-muted-foreground">管理店铺上架的产品及规格定价</p>
         </div>
-        <Button onClick={openListDialog}><Upload className="h-4 w-4 mr-1" />上架产品</Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={openImportDialog}><FileSpreadsheet className="h-4 w-4 mr-1" />导入店铺产品</Button>
+          <Button variant="outline" onClick={openClearDialog}><Trash2 className="h-4 w-4 mr-1" />批量清除</Button>
+          <Button onClick={openListDialog}><Upload className="h-4 w-4 mr-1" />上架产品</Button>
+        </div>
       </div>
 
       <DataTable
@@ -533,6 +655,143 @@ export default function StoreProductsPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground">确认删除</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Import Dialog */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>导入店铺产品</DialogTitle>
+          </DialogHeader>
+          {importResult ? (
+            <div className="space-y-4 py-2">
+              <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
+                <p className="font-medium text-sm">导入完成</p>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <p>导入店铺: <span className="font-medium">{importResult.storeName}</span></p>
+                  <p>成功导入产品: <span className="font-medium text-emerald-600">{importResult.productCount} 款</span></p>
+                  <p>成功导入规格: <span className="font-medium text-emerald-600">{importResult.variantCount} 个</span></p>
+                  <p>未匹配中台SKU: <span className={importResult.unmatchedCount > 0 ? 'font-medium text-red-600' : 'text-muted-foreground'}>{importResult.unmatchedCount} 个</span></p>
+                  <p>因重复忽略: <span className="text-muted-foreground">{importResult.duplicateCount} 个</span></p>
+                </div>
+              </div>
+              {importResult.unmatchedRows.length > 0 && (
+                <div className="space-y-2">
+                  {showUnmatched ? (
+                    <div className="max-h-48 overflow-auto rounded-lg border">
+                      <table className="w-full text-xs">
+                        <thead className="bg-muted/50 sticky top-0">
+                          <tr><th className="px-3 py-1.5 text-left font-medium">Excel行号</th><th className="px-3 py-1.5 text-left font-medium">店铺SKU</th><th className="px-3 py-1.5 text-left font-medium">中台SKU</th></tr>
+                        </thead>
+                        <tbody>
+                          {importResult.unmatchedRows.map((r, i) => (
+                            <tr key={i} className="border-t">
+                              <td className="px-3 py-1.5">第{r.rowIndex}行</td>
+                              <td className="px-3 py-1.5">{r.shopSku}</td>
+                              <td className="px-3 py-1.5 text-red-600">{r.midSku}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={() => setShowUnmatched(true)}>查看未匹配详情</Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={downloadFailedRecords}><Download className="h-3.5 w-3.5 mr-1" />下载失败记录</Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3 py-2">
+                <div>
+                  <Label className="mb-1.5 block">选择店铺</Label>
+                  <select value={importStoreId} onChange={(e) => setImportStoreId(e.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                    <option value="">请选择店铺</option>
+                    {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <Label className="mb-1.5 block">上传 Excel 文件</Label>
+                  <label className="flex flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-input bg-muted/20 px-4 py-6 cursor-pointer hover:bg-muted/40 transition-colors">
+                    <FileSpreadsheet className="h-8 w-8 text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">{importFile ? importFile.name : '点击上传或拖拽文件至此'}</span>
+                    <span className="text-xs text-muted-foreground/70">支持 .xlsx, .xls</span>
+                    <input type="file" accept=".xlsx,.xls" className="hidden" onChange={(e) => setImportFile(e.target.files?.[0] || null)} />
+                  </label>
+                </div>
+                <div className="flex items-center justify-between">
+                  <Button variant="ghost" size="sm" onClick={downloadImportTemplate}><Download className="h-3.5 w-3.5 mr-1" />下载导入模板</Button>
+                  <div className="text-xs text-muted-foreground">第1行表头: 店铺SKU | 中台SKU</div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setImportDialogOpen(false)}>取消</Button>
+                <Button onClick={handleImport} disabled={importing || !importStoreId || !importFile}>
+                  {importing ? '导入中...' : '开始导入'}
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+          {importResult && (
+            <DialogFooter>
+              <Button onClick={() => setImportDialogOpen(false)}>关闭</Button>
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Clear Dialog */}
+      <Dialog open={clearDialogOpen} onOpenChange={(v) => { setClearDialogOpen(v); if (!v) setClearPreview(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-amber-500" />批量清除店铺产品</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label className="mb-1.5 block">选择要清除的店铺</Label>
+              <select value={clearStoreId} onChange={(e) => handleClearStoreChange(e.target.value)} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+                <option value="">请选择店铺</option>
+                {stores.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            {clearPreview && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-1.5">
+                <p className="text-sm text-amber-800 font-medium">此操作将删除该店铺下所有已关联的产品及规格数据，且不可恢复！</p>
+                <div className="text-sm text-amber-700">
+                  <p>该店铺当前关联产品数: <span className="font-bold">{clearPreview.productCount}</span></p>
+                  <p>该店铺当前关联规格数: <span className="font-bold">{clearPreview.variantCount}</span></p>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClearDialogOpen(false)}>取消</Button>
+            <Button variant="destructive" disabled={!clearPreview || clearing} onClick={() => setClearConfirmOpen(true)}>
+              {clearing ? '清除中...' : '确认清除'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Clear Confirmation */}
+      <AlertDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-500" />二次确认</AlertDialogTitle>
+            <AlertDialogDescription>
+              您确定要清除「{clearPreview?.storeName}」店铺下的所有产品关联吗？
+              <br />这将删除:
+              <br />• {clearPreview?.productCount || 0} 款产品关联
+              <br />• {clearPreview?.variantCount || 0} 个规格关联
+              <br /><span className="text-red-600 font-medium">此操作不可恢复！</span>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={handleClear} className="bg-destructive text-destructive-foreground">确认删除</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -1,0 +1,235 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseClient } from '@/storage/database/supabase-client';
+import { ok, fail } from '@/lib/api';
+import * as XLSX from 'xlsx';
+
+interface ImportRow {
+  rowIndex: number;
+  shopSku: string;
+  midSku: string;
+}
+
+interface UnmatchedRow {
+  rowIndex: number;
+  shopSku: string;
+  midSku: string;
+  reason: string;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const formData = await request.formData();
+    const shopId = formData.get('shopId') as string;
+    const file = formData.get('file') as File;
+
+    if (!shopId) return fail('请选择店铺');
+    if (!file) return fail('请上传 Excel 文件');
+
+    const client = getSupabaseClient();
+
+    // Get store info for currency
+    const { data: store } = await client
+      .from('stores')
+      .select('id, name, currency')
+      .eq('id', shopId)
+      .single();
+    if (!store) return fail('店铺不存在');
+    const currency = store.currency || 'USD';
+
+    // Parse Excel
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: 'array' });
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
+
+    if (rawRows.length === 0) return fail('Excel 文件没有数据行');
+
+    // Normalize column names (handle various header formats)
+    const rows: ImportRow[] = [];
+    rawRows.forEach((raw, idx) => {
+      const shopSku = String(
+        raw['店铺SKU'] || raw['店铺SKU'.trim()] || raw['shopSku'] || raw['Shop SKU'] || raw['ShopSKU'] || raw['店铺sku'] || ''
+      ).trim();
+      const midSku = String(
+        raw['中台SKU'] || raw['中台sku'] || raw['midSku'] || raw['Mid SKU'] || raw['MidSKU'] || raw['中台 SKU'] || ''
+      ).trim();
+
+      if (!midSku) return; // Skip rows without 中台SKU
+
+      rows.push({ rowIndex: idx + 2, shopSku, midSku }); // +2 because row 1 is header, row 2 is first data
+    });
+
+    if (rows.length === 0) return fail('Excel 中没有有效的数据行（需要"中台SKU"列）');
+
+    // Step 1: Deduplicate — keep last row for each midSku
+    const skuMap = new Map<string, ImportRow>();
+    let duplicateCount = 0;
+    for (const row of rows) {
+      if (skuMap.has(row.midSku)) duplicateCount++;
+      skuMap.set(row.midSku, row);
+    }
+
+    // Step 2: Batch query all matching product_variants by SKU
+    const midSkus = Array.from(skuMap.keys());
+    const batchSize = 500;
+    const variantMap = new Map<string, { id: string; product_id: string }>();
+
+    for (let i = 0; i < midSkus.length; i += batchSize) {
+      const batch = midSkus.slice(i, i + batchSize);
+      const { data: variants } = await client
+        .from('product_variants')
+        .select('id, sku, product_id')
+        .in('sku', batch);
+      for (const v of variants || []) {
+        variantMap.set(v.sku, { id: v.id, product_id: v.product_id });
+      }
+    }
+
+    // Step 3: Group by product_id for batch shop_products lookup
+    const productVariants = new Map<string, { variantId: string; midSku: string; shopSku: string }>();
+    const unmatchedRows: UnmatchedRow[] = [];
+    let unmatchedCount = 0;
+
+    for (const [midSku, row] of skuMap) {
+      const variant = variantMap.get(midSku);
+      if (!variant) {
+        unmatchedCount++;
+        unmatchedRows.push({
+          rowIndex: row.rowIndex,
+          shopSku: row.shopSku,
+          midSku,
+          reason: '中台SKU不存在',
+        });
+        continue;
+      }
+      productVariants.set(midSku, {
+        variantId: variant.id,
+        midSku,
+        shopSku: row.shopSku,
+      });
+    }
+
+    // Collect unique product_ids
+    const productIds = new Set<string>();
+    for (const midSku of skuMap.keys()) {
+      const variant = variantMap.get(midSku);
+      if (variant) productIds.add(variant.product_id);
+    }
+
+    // Step 4: Batch query existing shop_products for this store + products
+    const productIdList = Array.from(productIds);
+    const shopProductMap = new Map<string, string>(); // product_id -> shop_product_id
+
+    for (let i = 0; i < productIdList.length; i += batchSize) {
+      const batch = productIdList.slice(i, i + batchSize);
+      const { data: existing } = await client
+        .from('store_products')
+        .select('id, product_id')
+        .eq('shop_id', shopId)
+        .in('product_id', batch);
+      for (const sp of existing || []) {
+        shopProductMap.set(sp.product_id, sp.id);
+      }
+    }
+
+    // Step 5: Create missing shop_products
+    const newShopProducts: { id: string; product_id: string }[] = [];
+    const missingProductIds = productIdList.filter((pid) => !shopProductMap.has(pid));
+    if (missingProductIds.length > 0) {
+      const inserts = missingProductIds.map((pid) => ({
+        shop_id: shopId,
+        product_id: pid,
+        listing_status: 'pending',
+        sales_status: 'normal',
+      }));
+      const { data: created, error: createError } = await client
+        .from('store_products')
+        .insert(inserts)
+        .select('id, product_id');
+      if (createError) throw new Error(`创建店铺产品失败: ${createError.message}`);
+      for (const sp of created || []) {
+        shopProductMap.set(sp.product_id, sp.id);
+        newShopProducts.push(sp);
+      }
+    }
+
+    // Step 6: Batch query existing shop_product_variants
+    const shopProductIds = Array.from(shopProductMap.values());
+    const existingSpvMap = new Map<string, string>(); // "shopProductId:variantId" -> spv_id
+
+    for (let i = 0; i < shopProductIds.length; i += batchSize) {
+      const batch = shopProductIds.slice(i, i + batchSize);
+      const { data: existing } = await client
+        .from('shop_product_variants')
+        .select('id, store_product_id, product_variant_id')
+        .in('store_product_id', batch);
+      for (const spv of existing || []) {
+        existingSpvMap.set(`${spv.store_product_id}:${spv.product_variant_id}`, spv.id);
+      }
+    }
+
+    // Step 7: Create or update shop_product_variants
+    let variantCount = 0;
+    const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; currency: string; status: string }[] = [];
+    const toUpdate: { id: string; shop_sku: string | null }[] = [];
+
+    for (const [midSku, info] of productVariants) {
+      const variant = variantMap.get(midSku);
+      if (!variant) continue;
+
+      const shopProductId = shopProductMap.get(variant.product_id);
+      if (!shopProductId) continue;
+
+      const key = `${shopProductId}:${variant.id}`;
+      const existingSpvId = existingSpvMap.get(key);
+
+      if (existingSpvId) {
+        // Update shop_sku
+        toUpdate.push({ id: existingSpvId, shop_sku: info.shopSku || null });
+      } else {
+        // Create new
+        toInsert.push({
+          store_product_id: shopProductId,
+          product_variant_id: variant.id,
+          shop_sku: info.shopSku || null,
+          sale_price: 0,
+          original_price: null,
+          currency,
+          status: 'active',
+        });
+      }
+      variantCount++;
+    }
+
+    // Batch insert
+    for (let i = 0; i < toInsert.length; i += batchSize) {
+      const batch = toInsert.slice(i, i + batchSize);
+      const { error: insertError } = await client
+        .from('shop_product_variants')
+        .insert(batch);
+      if (insertError) throw new Error(`创建店铺规格失败: ${insertError.message}`);
+    }
+
+    // Batch update
+    for (const item of toUpdate) {
+      const { error: updateError } = await client
+        .from('shop_product_variants')
+        .update({ shop_sku: item.shop_sku })
+        .eq('id', item.id);
+      if (updateError) throw new Error(`更新店铺规格失败: ${updateError.message}`);
+    }
+
+    return ok({
+      storeName: store.name,
+      productCount: productIds.size,
+      variantCount,
+      unmatchedCount,
+      duplicateCount,
+      unmatchedRows,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return fail(`导入失败: ${msg}`);
+  }
+}
