@@ -1133,20 +1133,22 @@ FROM _sku_mapping
 ORDER BY mid_platform_sku, row_num DESC;
 
 -- 4. 关联 product_variants 表 (规格级别匹配), 找不到的跳过
--- 先创建 store_products (每个 product 只创建一条)
-INSERT INTO store_products (id, store_id, product_id, platform_product_id, currency, status, created_at, updated_at)
+-- store_products: 每个 product 只创建一条 (DISTINCT ON product_id 去重)
+INSERT INTO store_products (id, store_id, product_id, currency, status, created_at, updated_at)
 SELECT
   gen_random_uuid(),
   'ba8f2bb3-0567-4ddf-9a54-b4008ca97596',
   pv.product_id,
-  m.store_sku,
   'USD',
   'pending',
   now(),
   now()
-FROM _sku_dedup m
-JOIN product_variants pv ON pv.sku = m.mid_platform_sku
-ON CONFLICT DO NOTHING;
+FROM (
+  SELECT DISTINCT ON (product_id) product_id
+  FROM product_variants pv
+  JOIN _sku_dedup m ON pv.sku = m.mid_platform_sku
+) pv
+ON CONFLICT (store_id, product_id) DO NOTHING;
 
 -- 5. 创建 shop_product_variants 关联 (每个规格一条, 带 shop_sku)
 INSERT INTO shop_product_variants (id, store_product_id, product_variant_id, shop_sku, status, created_at, updated_at)
