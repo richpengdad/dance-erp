@@ -50,12 +50,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     }
 
     // Update role associations
-    if (body.role_ids !== undefined) {
+    if (body.role_id !== undefined) {
       await client.from('user_roles').delete().eq('user_id', id);
-      const roleIds: string[] = body.role_ids;
-      if (roleIds.length > 0) {
-        const records = roleIds.map((rid: string) => ({ user_id: id, role_id: rid }));
-        await client.from('user_roles').insert(records);
+      if (body.role_id) {
+        await client.from('user_roles').insert({ user_id: id, role_id: body.role_id });
       }
     }
 

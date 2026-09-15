@@ -20,11 +20,11 @@ interface FormState {
   email: string;
   phone: string;
   store_ids: string[];
-  role_ids: string[];
+  role_id: string;
   is_active: boolean;
 }
 
-const emptyForm: FormState = { username: '', display_name: '', email: '', phone: '', store_ids: [], role_ids: [], is_active: true };
+const emptyForm: FormState = { username: '', display_name: '', email: '', phone: '', store_ids: [], role_id: '', is_active: true };
 
 export default function UsersPage() {
   const [search, setSearch] = useState('');
@@ -56,7 +56,7 @@ export default function UsersPage() {
       email: u.email || '',
       phone: u.phone || '',
       store_ids: userStores.map((us) => us.store_id),
-      role_ids: userRoles.map((ur) => ur.role_id),
+      role_id: userRoles.length > 0 ? userRoles[0].role_id : '',
       is_active: u.is_active,
     });
     setDialogOpen(true);
@@ -85,13 +85,6 @@ export default function UsersPage() {
     setForm((f) => ({
       ...f,
       store_ids: f.store_ids.includes(id) ? f.store_ids.filter((s) => s !== id) : [...f.store_ids, id],
-    }));
-  };
-
-  const toggleRoleId = (id: string) => {
-    setForm((f) => ({
-      ...f,
-      role_ids: f.role_ids.includes(id) ? f.role_ids.filter((r) => r !== id) : [...f.role_ids, id],
     }));
   };
 
@@ -130,12 +123,9 @@ export default function UsersPage() {
                 </div>
               </Td>
               <Td className="max-w-xs">
-                <div className="flex flex-wrap gap-1">
-                  {userRoles.map((ur) => ur.role?.name).filter(Boolean).map((name, i) => (
-                    <Badge key={i} variant="outline" className="text-xs">{name}</Badge>
-                  ))}
-                  {userRoles.length === 0 && <span className="text-muted-foreground">-</span>}
-                </div>
+                {userRoles.length > 0 && userRoles[0].role?.name ? (
+                  <Badge variant="outline" className="text-xs">{userRoles[0].role.name}</Badge>
+                ) : <span className="text-muted-foreground">-</span>}
               </Td>
               <Td><StatusBadge active={u.is_active} /></Td>
               <Td className="text-right">
@@ -184,14 +174,12 @@ export default function UsersPage() {
           </div>
           <div className="space-y-2 py-2">
             <Label>角色</Label>
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-border p-3">
+            <select value={form.role_id} onChange={(e) => setForm({ ...form, role_id: e.target.value })} className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm">
+              <option value="">请选择角色</option>
               {roles.map((r) => (
-                <div key={r.id} className="flex items-center gap-2">
-                  <Checkbox checked={form.role_ids.includes(r.id)} onCheckedChange={() => toggleRoleId(r.id)} />
-                  <span className="text-sm">{r.name}</span>
-                </div>
+                <option key={r.id} value={r.id}>{r.name}</option>
               ))}
-            </div>
+            </select>
           </div>
           <div className="flex items-center gap-2 py-2">
             <Switch checked={form.is_active} onCheckedChange={(v) => setForm({ ...form, is_active: v })} />

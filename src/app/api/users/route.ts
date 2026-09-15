@@ -61,10 +61,9 @@ export async function POST(request: Request) {
     }
 
     // Associate roles
-    const roleIds: string[] = body.role_ids || [];
-    if (roleIds.length > 0) {
-      const records = roleIds.map((rid) => ({ user_id: userId, role_id: rid }));
-      const { error: roleError } = await client.from('user_roles').insert(records);
+    const roleId: string | undefined = body.role_id;
+    if (roleId) {
+      const { error: roleError } = await client.from('user_roles').insert({ user_id: userId, role_id: roleId });
       if (roleError) throw new Error(roleError.message);
     }
 
