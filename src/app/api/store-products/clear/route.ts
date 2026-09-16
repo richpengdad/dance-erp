@@ -22,13 +22,13 @@ export async function GET(request: NextRequest) {
     const { count: productCount } = await client
       .from('store_products')
       .select('id', { count: 'exact', head: true })
-      .eq('shop_id', shopId);
+      .eq('store_id', shopId);
 
     // Get shop_product_ids for variant count
     const { data: shopProducts } = await client
       .from('store_products')
       .select('id')
-      .eq('shop_id', shopId);
+      .eq('store_id', shopId);
 
     const spIds = (shopProducts || []).map((sp: { id: string }) => sp.id);
     let variantCount = 0;
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
     const { data: shopProducts } = await client
       .from('store_products')
       .select('id')
-      .eq('shop_id', shopId);
+      .eq('store_id', shopId);
 
     const spIds = (shopProducts || []).map((sp: { id: string }) => sp.id);
     if (spIds.length === 0) {
@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
     const { error: spError } = await client
       .from('store_products')
       .delete()
-      .eq('shop_id', shopId);
+      .eq('store_id', shopId);
     if (spError) throw new Error(`删除产品失败: ${spError.message}`);
 
     return ok({

@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
       const { data: existing } = await client
         .from('store_products')
         .select('id, product_id')
-        .eq('shop_id', shopId)
+        .eq('store_id', shopId)
         .in('product_id', batch);
       for (const sp of existing || []) {
         shopProductMap.set(sp.product_id, sp.id);
@@ -138,10 +138,9 @@ export async function POST(request: NextRequest) {
     const missingProductIds = productIdList.filter((pid) => !shopProductMap.has(pid));
     if (missingProductIds.length > 0) {
       const inserts = missingProductIds.map((pid) => ({
-        shop_id: shopId,
+        store_id: shopId,
         product_id: pid,
-        listing_status: 'pending',
-        sales_status: 'normal',
+        status: 'pending',
       }));
       const { data: created, error: createError } = await client
         .from('store_products')
@@ -171,7 +170,7 @@ export async function POST(request: NextRequest) {
 
     // Step 7: Create or update shop_product_variants
     let variantCount = 0;
-    const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; currency: string; status: string }[] = [];
+    const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; status: string }[] = [];
     const toUpdate: { id: string; shop_sku: string | null }[] = [];
 
     for (const [midSku, info] of productVariants) {
@@ -195,7 +194,6 @@ export async function POST(request: NextRequest) {
           shop_sku: info.shopSku || null,
           sale_price: 0,
           original_price: null,
-          currency,
           status: 'active',
         });
       }
