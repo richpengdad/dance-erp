@@ -287,7 +287,7 @@ export async function POST() {
         message: `授权失败: ${authMsg}`,
       });
       return fail(
-        `中台授权失败: ${authMsg}。请检查 MID_PLATFORM_CLIENT_ID 和 MID_PLATFORM_CLIENT_SECRET 配置是否正确。`,
+        `${authMsg}`,
         401
       );
     }

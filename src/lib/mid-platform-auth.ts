@@ -41,18 +41,28 @@ export async function getMidPlatformToken(): Promise<string> {
 
   const tokenUrl = `${baseUrl}/openapi/v1/doas/oauth/token?client_id=${encodeURIComponent(clientId)}&client_secret=${encodeURIComponent(clientSecret)}`;
 
-  const response = await fetch(tokenUrl, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-    },
-    signal: AbortSignal.timeout(10000),
-  });
+  let response: Response;
+  try {
+    response = await fetch(tokenUrl, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+  } catch (err) {
+    throw new Error(`无法连接中台服务器: ${(err as Error).message}`);
+  }
 
   if (!response.ok) {
-    throw new Error(
-      `授权接口请求失败: ${response.status} ${response.statusText}`
-    );
+    const status = response.status;
+    if (status === 401 || status === 403) {
+      throw new Error(`中台授权被拒绝 (HTTP ${status})，请检查 client_id 和 client_secret 是否正确`);
+    }
+    if (status === 502 || status === 503 || status === 504) {
+      throw new Error(`中台服务器暂时不可用 (HTTP ${status})，请稍后重试`);
+    }
+    throw new Error(`中台授权接口异常: HTTP ${status} ${response.statusText}`);
   }
 
   const result: TokenResponse = await response.json();
