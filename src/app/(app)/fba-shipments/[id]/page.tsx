@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy } from 'lucide-react';
+import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -42,6 +42,13 @@ export default function FbaShipmentDetailPage() {
   const [generatedFiles, setGeneratedFiles] = useState<GeneratedFile[]>([]);
   const [previewFile, setPreviewFile] = useState<GeneratedFile | null>(null);
   const [generating, setGenerating] = useState(false);
+
+  // Multi-copy dialog state
+  const [multiCopyOpen, setMultiCopyOpen] = useState(false);
+  const [multiCopySource, setMultiCopySource] = useState<FbaShipmentBox | null>(null);
+  const [multiCopyCount, setMultiCopyCount] = useState(1);
+  const [multiCopyBoxNos, setMultiCopyBoxNos] = useState<string[]>([]);
+  const [multiCopySaving, setMultiCopySaving] = useState(false);
 
   useEffect(() => {
     loadDetail();
@@ -99,22 +106,113 @@ export default function FbaShipmentDetailPage() {
 
   const handleCopyLastBox = () => {
     if (!shipment || !shipment.boxes || shipment.boxes.length === 0) return;
-    const lastBox = shipment.boxes[shipment.boxes.length - 1];
+    handleCopyBox(shipment.boxes[shipment.boxes.length - 1]);
+  };
+
+  const handleCopyBox = (sourceBox: FbaShipmentBox) => {
     setBoxForm({
       box_no: '',
-      weight_kg: String(lastBox.weight_kg),
-      length_cm: String(lastBox.length_cm),
-      width_cm: String(lastBox.width_cm),
-      height_cm: String(lastBox.height_cm),
+      weight_kg: String(sourceBox.weight_kg),
+      length_cm: String(sourceBox.length_cm),
+      width_cm: String(sourceBox.width_cm),
+      height_cm: String(sourceBox.height_cm),
     });
-    // Copy item selections from last box
+
+    // Copy item selections, but skip items that are fully packed (using ALL boxes)
     const newBoxItems: Record<string, number> = {};
-    if (lastBox.items) {
-      for (const bi of lastBox.items) {
-        newBoxItems[bi.item_id] = bi.quantity;
+    if (sourceBox.items) {
+      for (const bi of sourceBox.items) {
+        const item = items.find((i) => i.id === bi.item_id);
+        if (!item) continue;
+        const packed = packedQtyMap[bi.item_id] || 0;
+        const remaining = item.actual_qty - packed;
+        if (remaining > 0) {
+          newBoxItems[bi.item_id] = Math.min(bi.quantity, remaining);
+        }
       }
     }
     setBoxItems(newBoxItems);
+  };
+
+  // Calculate max copies for multi-copy based on remaining quantities
+  const calcMaxCopies = (sourceBox: FbaShipmentBox): number => {
+    if (!sourceBox.items || sourceBox.items.length === 0) return 0;
+    let maxCopies = Infinity;
+    for (const bi of sourceBox.items) {
+      const item = items.find((i) => i.id === bi.item_id);
+      if (!item) return 0;
+      const packed = packedQtyMap[bi.item_id] || 0;
+      const remaining = item.actual_qty - packed;
+      const perBox = bi.quantity;
+      if (perBox <= 0) return 0;
+      const possible = Math.floor(remaining / perBox);
+      maxCopies = Math.min(maxCopies, possible);
+    }
+    return maxCopies === Infinity ? 0 : maxCopies;
+  };
+
+  const handleOpenMultiCopy = (box: FbaShipmentBox) => {
+    const max = calcMaxCopies(box);
+    if (max <= 0) {
+      alert('该箱内商品的剩余发货数量不足，无法复制');
+      return;
+    }
+    setMultiCopySource(box);
+    setMultiCopyCount(1);
+    setMultiCopyBoxNos(['']);
+    setMultiCopyOpen(true);
+  };
+
+  const handleMultiCopyCountChange = (count: number) => {
+    const max = multiCopySource ? calcMaxCopies(multiCopySource) : 0;
+    const actual = Math.min(Math.max(1, count), max);
+    setMultiCopyCount(actual);
+    setMultiCopyBoxNos(Array.from({ length: actual }, (_, i) => multiCopyBoxNos[i] || ''));
+  };
+
+  const handleSaveMultiCopy = async () => {
+    if (!multiCopySource) return;
+    // Validate all box numbers are filled
+    if (multiCopyBoxNos.some((bn) => !bn.trim())) {
+      alert('请填写所有箱号');
+      return;
+    }
+    setMultiCopySaving(true);
+    const sourceItems = (multiCopySource.items || []).map((bi) => ({
+      item_id: bi.item_id,
+      merchant_sku: bi.merchant_sku,
+      original_sku: bi.original_sku,
+      quantity: bi.quantity,
+    }));
+
+    let successCount = 0;
+    let lastError = '';
+    for (let i = 0; i < multiCopyCount; i++) {
+      const res = await apiCall(`/api/fba-shipments/${id}/boxes`, 'POST', {
+        box_no: multiCopyBoxNos[i],
+        weight_kg: parseFloat(String(multiCopySource.weight_kg)),
+        length_cm: parseFloat(String(multiCopySource.length_cm)),
+        width_cm: parseFloat(String(multiCopySource.width_cm)),
+        height_cm: parseFloat(String(multiCopySource.height_cm)),
+        items: sourceItems,
+      });
+      if (res.success) {
+        successCount++;
+      } else {
+        lastError = res.error || '未知错误';
+        break;
+      }
+    }
+    setMultiCopySaving(false);
+    if (successCount > 0) {
+      setMultiCopyOpen(false);
+      loadDetail();
+      if (lastError) {
+        alert(`成功复制 ${successCount} 箱，但后续失败: ${lastError}`);
+      }
+    } else {
+      alert(lastError || '复制失败');
+    }
   };
 
   // Calculate packed quantity per item from existing boxes
@@ -270,9 +368,17 @@ export default function FbaShipmentDetailPage() {
               <div key={box.id} className="rounded-lg border border-border p-4">
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-medium">{box.box_no}</span>
-                  <Button variant="ghost" size="sm" className="h-7 text-red-600 hover:text-red-700" onClick={() => handleDeleteBox(box.id)}>
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { handleCopyBox(box); setBoxOpen(true); }}>
+                      <Copy className="h-3.5 w-3.5 mr-1" />复制
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleOpenMultiCopy(box)}>
+                      <Layers className="h-3.5 w-3.5 mr-1" />复制多箱
+                    </Button>
+                    <Button variant="ghost" size="sm" className="h-7 text-red-600 hover:text-red-700" onClick={() => handleDeleteBox(box.id)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
                 <div className="grid grid-cols-4 gap-3 text-sm">
                   <div>
@@ -463,6 +569,92 @@ export default function FbaShipmentDetailPage() {
             <Button variant="outline" onClick={() => setBoxOpen(false)}>取消</Button>
             <Button onClick={handleSaveBox} disabled={savingBox || !boxForm.box_no || !boxForm.weight_kg}>
               {savingBox ? '保存中...' : '确认保存'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Multi-Copy Dialog */}
+      <Dialog open={multiCopyOpen} onOpenChange={setMultiCopyOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>复制多箱</DialogTitle>
+          </DialogHeader>
+          {multiCopySource && (() => {
+            const maxCopies = calcMaxCopies(multiCopySource);
+            return (
+              <div className="space-y-4 py-2">
+                {/* Source box info (read-only) */}
+                <div className="rounded-lg border border-border bg-muted/30 p-3 space-y-2">
+                  <p className="text-sm font-medium">源箱: {multiCopySource.box_no}</p>
+                  <div className="grid grid-cols-4 gap-2 text-xs text-muted-foreground">
+                    <div>重量: {multiCopySource.weight_kg}kg</div>
+                    <div>长: {multiCopySource.length_cm}cm</div>
+                    <div>宽: {multiCopySource.width_cm}cm</div>
+                    <div>高: {multiCopySource.height_cm}cm</div>
+                  </div>
+                  {multiCopySource.items && multiCopySource.items.length > 0 && (
+                    <div className="text-xs text-muted-foreground border-t border-border pt-1">
+                      箱内商品: {multiCopySource.items.map((bi, idx) => (
+                        <span key={idx}>{idx > 0 ? ', ' : ''}{bi.merchant_sku} x{bi.quantity}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Copy count */}
+                <div>
+                  <label className="text-sm font-medium mb-1 block">复制数量 (最多 {maxCopies} 箱)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max={maxCopies}
+                    value={multiCopyCount}
+                    onChange={(e) => handleMultiCopyCountChange(parseInt(e.target.value) || 1)}
+                    className="h-9 w-24 rounded-lg border border-input bg-background px-3 text-sm"
+                  />
+                  {maxCopies === 0 && (
+                    <p className="mt-1 text-xs text-red-600">剩余发货数量不足，无法复制</p>
+                  )}
+                  {multiCopyCount > 0 && multiCopySource.items && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      每箱商品: {multiCopySource.items.map((bi, idx) => (
+                        <span key={idx}>{idx > 0 ? ', ' : ''}{bi.merchant_sku} x{bi.quantity}</span>
+                      ))}
+                    </p>
+                  )}
+                </div>
+
+                {/* Box numbers */}
+                <div>
+                  <label className="text-sm font-medium mb-1 block">箱号 (每行一个)</label>
+                  <div className="space-y-2 max-h-40 overflow-y-auto">
+                    {multiCopyBoxNos.map((bn, i) => (
+                      <input
+                        key={i}
+                        value={bn}
+                        onChange={(e) => {
+                          const next = [...multiCopyBoxNos];
+                          next[i] = e.target.value;
+                          setMultiCopyBoxNos(next);
+                        }}
+                        placeholder={`箱号 ${i + 1}`}
+                        className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                {maxCopies > 0 && multiCopyCount > maxCopies && (
+                  <p className="text-xs text-red-600">复制数量超过最大可用数量 ({maxCopies} 箱)</p>
+                )}
+              </div>
+            );
+          })()}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMultiCopyOpen(false)}>取消</Button>
+            <Button onClick={handleSaveMultiCopy} disabled={multiCopySaving || multiCopyCount <= 0 || !multiCopySource}>
+              {multiCopySaving ? '复制中...' : `复制 ${multiCopyCount} 箱`}
             </Button>
           </DialogFooter>
         </DialogContent>

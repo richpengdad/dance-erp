@@ -98,8 +98,11 @@ export async function POST(request: NextRequest) {
       // 映射列名
       const mapped: Record<string, unknown> = {};
       for (const [excelCol, dbCol] of Object.entries(EXCEL_COLUMN_MAP)) {
-        // 模糊匹配列名
-        const key = Object.keys(row).find((k) => k.trim().toLowerCase() === excelCol.toLowerCase());
+        // 先精确匹配，再包含匹配（支持列名不完全一致但包含关键字）
+        let key = Object.keys(row).find((k) => k.trim().toLowerCase() === excelCol.toLowerCase());
+        if (!key) {
+          key = Object.keys(row).find((k) => k.trim().includes(excelCol) || excelCol.includes(k.trim()));
+        }
         if (key) {
           mapped[dbCol] = row[key];
         }
