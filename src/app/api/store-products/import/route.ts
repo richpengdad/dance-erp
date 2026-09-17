@@ -140,7 +140,7 @@ export async function POST(request: NextRequest) {
       const inserts = missingProductIds.map((pid) => ({
         store_id: shopId,
         product_id: pid,
-        status: 'pending',
+        status: 'listed',
       }));
       const { data: created, error: createError } = await client
         .from('store_products')
