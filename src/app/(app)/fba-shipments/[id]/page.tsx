@@ -2,9 +2,10 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { apiCall } from '@/hooks/use-api';
 import type { FbaShipment, FbaShipmentItem, FbaShipmentBox } from '@/lib/types';
 import { PACKAGE_TYPES } from '@/lib/fba-utils';
@@ -95,6 +96,36 @@ export default function FbaShipmentDetailPage() {
       loadDetail();
     }
   };
+
+  const handleCopyLastBox = () => {
+    if (!shipment || !shipment.boxes || shipment.boxes.length === 0) return;
+    const lastBox = shipment.boxes[shipment.boxes.length - 1];
+    setBoxForm({
+      box_no: '',
+      weight_kg: String(lastBox.weight_kg),
+      length_cm: String(lastBox.length_cm),
+      width_cm: String(lastBox.width_cm),
+      height_cm: String(lastBox.height_cm),
+    });
+    // Copy item selections from last box
+    const newBoxItems: Record<string, number> = {};
+    if (lastBox.items) {
+      for (const bi of lastBox.items) {
+        newBoxItems[bi.item_id] = bi.quantity;
+      }
+    }
+    setBoxItems(newBoxItems);
+  };
+
+  // Calculate packed quantity per item from existing boxes
+  const packedQtyMap: Record<string, number> = {};
+  for (const box of (shipment?.boxes || [])) {
+    if (box.items) {
+      for (const bi of box.items) {
+        packedQtyMap[bi.item_id] = (packedQtyMap[bi.item_id] || 0) + bi.quantity;
+      }
+    }
+  }
 
   const handleGenerate = async () => {
     setGenerating(true);
@@ -319,7 +350,16 @@ export default function FbaShipmentDetailPage() {
       {/* Add Box Dialog */}
       <Dialog open={boxOpen} onOpenChange={setBoxOpen}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader><DialogTitle>添加装箱数据</DialogTitle></DialogHeader>
+          <DialogHeader>
+            <div className="flex items-center justify-between">
+              <DialogTitle>添加装箱数据</DialogTitle>
+              {shipment.boxes && shipment.boxes.length > 0 && (
+                <Button variant="outline" size="sm" onClick={handleCopyLastBox}>
+                  <Copy className="h-4 w-4 mr-1" />复制上一箱
+                </Button>
+              )}
+            </div>
+          </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -344,38 +384,79 @@ export default function FbaShipmentDetailPage() {
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block">箱内商品分配</label>
-              <div className="max-h-48 overflow-y-auto rounded-lg border border-border">
+              <label className="text-sm font-medium mb-2 block">勾选本箱包含的商品</label>
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50 sticky top-0">
                     <tr className="border-b border-border">
+                      <th className="py-1.5 px-2 text-center font-medium text-muted-foreground w-10">选</th>
                       <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">店铺SKU</th>
                       <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">产品名称</th>
-                      <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">发货数量</th>
+                      <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">发货量</th>
+                      <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">已装</th>
                       <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">本箱数量</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((item) => (
-                      <tr key={item.id} className="border-b border-border/50">
-                        <td className="py-1 px-2 font-mono text-xs">{item.merchant_sku}</td>
-                        <td className="py-1 px-2 text-xs truncate max-w-32">{item.product_name || '-'}</td>
-                        <td className="py-1 px-2 text-right text-xs">{item.actual_qty}</td>
-                        <td className="py-1 px-2 text-right">
-                          <input
-                            type="number"
-                            min="0"
-                            max={item.actual_qty}
-                            value={boxItems[item.id] || 0}
-                            onChange={(e) => setBoxItems({ ...boxItems, [item.id]: parseInt(e.target.value) || 0 })}
-                            className="h-7 w-16 rounded border border-input bg-background px-2 text-xs text-right"
-                          />
-                        </td>
-                      </tr>
-                    ))}
+                    {items.map((item) => {
+                      const packed = packedQtyMap[item.id] || 0;
+                      const remaining = item.actual_qty - packed;
+                      const isFullyPacked = remaining <= 0;
+                      const isChecked = boxItems[item.id] !== undefined && boxItems[item.id] > 0;
+                      return (
+                        <tr key={item.id} className={`border-b border-border/50 ${isFullyPacked ? 'opacity-50' : ''}`}>
+                          <td className="py-1 px-2 text-center">
+                            <Checkbox
+                              checked={isChecked}
+                              disabled={isFullyPacked}
+                              onCheckedChange={(checked) => {
+                                if (checked) {
+                                  // Default to units_per_box, capped by remaining
+                                  const defaultQty = Math.min(item.units_per_box || remaining, remaining);
+                                  setBoxItems({ ...boxItems, [item.id]: defaultQty });
+                                } else {
+                                  const next = { ...boxItems };
+                                  delete next[item.id];
+                                  setBoxItems(next);
+                                }
+                              }}
+                            />
+                          </td>
+                          <td className="py-1 px-2 font-mono text-xs">{item.merchant_sku}</td>
+                          <td className="py-1 px-2 text-xs truncate max-w-32">{item.product_name || '-'}</td>
+                          <td className="py-1 px-2 text-right text-xs">{item.actual_qty}</td>
+                          <td className="py-1 px-2 text-right text-xs">
+                            <span className={isFullyPacked ? 'text-emerald-600 font-medium' : 'text-muted-foreground'}>
+                              {packed}{isFullyPacked ? ' (已装完)' : ''}
+                            </span>
+                          </td>
+                          <td className="py-1 px-2 text-right">
+                            {isChecked ? (
+                              <input
+                                type="number"
+                                min="1"
+                                max={remaining}
+                                value={boxItems[item.id]}
+                                onChange={(e) => {
+                                  const val = parseInt(e.target.value) || 0;
+                                  const capped = Math.min(val, remaining);
+                                  setBoxItems({ ...boxItems, [item.id]: capped });
+                                }}
+                                className="h-7 w-16 rounded border border-input bg-background px-2 text-xs text-right"
+                              />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">-</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
+              {items.every((item) => (packedQtyMap[item.id] || 0) >= item.actual_qty) && items.length > 0 && (
+                <p className="text-xs text-amber-600">所有商品已装箱完毕，无需再添加箱子</p>
+              )}
             </div>
           </div>
           <DialogFooter>

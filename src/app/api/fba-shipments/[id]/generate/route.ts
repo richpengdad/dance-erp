@@ -10,30 +10,35 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     const { id } = await params;
 
     // 获取发货计划
-    const { data: shipment } = await client
+    const { data: shipment, error: shipErr } = await client
       .from('fba_shipments')
-      .select('*, shop:stores(id, name, code)')
+      .select('*, shop:stores(id, name, store_code)')
       .eq('id', id)
       .maybeSingle();
 
+    if (shipErr) throw new Error(shipErr.message);
     if (!shipment) return fail('发货计划不存在', 404);
 
-    // 获取 items（按 sort_order 排序，排除 mapping_failed 的行？不，保留全部）
-    const { data: items } = await client
+    // 获取 items（按 sort_order 排序）
+    const { data: items, error: itemsErr } = await client
       .from('fba_shipment_items')
       .select('*')
       .eq('shipment_id', id)
       .order('sort_order', { ascending: true });
 
+    if (itemsErr) throw new Error(`获取发货明细失败: ${itemsErr.message}`);
+
     const itemList = items || [];
-    if (itemList.length === 0) return fail('没有发货明细数据');
+    if (itemList.length === 0) return fail('没有发货明细数据，请先上传发货计划Excel');
 
     // 获取 boxes
-    const { data: boxes } = await client
+    const { data: boxes, error: boxesErr } = await client
       .from('fba_shipment_boxes')
       .select('*')
       .eq('shipment_id', id)
       .order('box_no', { ascending: true });
+
+    if (boxesErr) throw new Error(`获取装箱数据失败: ${boxesErr.message}`);
 
     const boxList = boxes || [];
     const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');

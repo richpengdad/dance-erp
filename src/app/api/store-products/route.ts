@@ -35,7 +35,19 @@ export async function GET(request: Request) {
       .select('*, store:stores(id, name, company:companies(id, name, code)), product:products(id, sku, name, name_en, category, brand:brands(id, name)), shop_product_variants(id, store_product_id, product_variant_id, shop_sku, sale_price, original_price, status, product_variant:product_variants(id, sku, name, attributes, is_active))', { count: 'exact' });
 
     if (search) {
-      query = query.or(`listing_title.ilike.%${search}%,product.sku.ilike.%${search}%,product.name.ilike.%${search}%`);
+      // Two-step search: first find product IDs matching SKU/name, then filter store_products
+      const { data: matchingProducts, error: prodErr } = await client
+        .from('products')
+        .select('id')
+        .or(`sku.ilike.%${search}%,name.ilike.%${search}%`);
+      if (prodErr) throw new Error(prodErr.message);
+
+      const productIds = (matchingProducts || []).map((p: { id: string }) => p.id);
+      if (productIds.length > 0) {
+        query = query.or(`listing_title.ilike.%${search}%,product_id.in.(${productIds.join(',')})`);
+      } else {
+        query = query.ilike('listing_title', `%${search}%`);
+      }
     }
     if (status) {
       query = query.eq('status', status);
