@@ -93,6 +93,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const breadcrumbItems: { label: string; href?: string }[] = [];
   if (segments.length === 0 || segments[0] === 'dashboard') {
     breadcrumbItems.push({ label: '工作台', href: '/dashboard' });
+  } else if (segments[0] === 'fba-shipments') {
+    // FBA shipments: 发货中心 > FBA发货 > [detail]
+    breadcrumbItems.push({ label: '发货中心' });
+    breadcrumbItems.push({ label: 'FBA发货', href: '/fba-shipments' });
+    if (segments.length > 1 && dynamicTitle) {
+      breadcrumbItems.push({ label: dynamicTitle });
+    }
   } else {
     const topLevelLabel = breadcrumbLabels[segments[0]] || pageTitles[segments[0]] || segments[0];
     const topLevelPath = `/${segments[0]}`;
@@ -102,12 +109,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       breadcrumbItems.push({ label: pageTitles[seg] || breadcrumbLabels[seg] || seg });
     }
     if (segments.length > 1) {
-      // For FBA detail page, show dynamic title as last item
-      if (segments[0] === 'fba-shipments' && dynamicTitle) {
-        breadcrumbItems.push({ label: dynamicTitle });
-      } else {
-        breadcrumbItems.push({ label: title });
-      }
+      breadcrumbItems.push({ label: title });
     }
   }
 
