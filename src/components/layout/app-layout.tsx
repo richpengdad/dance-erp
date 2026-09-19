@@ -10,6 +10,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [authChecked, setAuthChecked] = useState(false);
+  const [dynamicTitle, setDynamicTitle] = useState('');
 
   useEffect(() => {
     const loggedIn = localStorage.getItem('erp_logged_in');
@@ -19,6 +20,25 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     }
     setAuthChecked(true);
   }, [router]);
+
+  // Fetch dynamic title for detail pages (e.g., FBA shipment name)
+  useEffect(() => {
+    const segments = pathname.split('/').filter(Boolean);
+    if (segments[0] === 'fba-shipments' && segments.length > 1) {
+      fetch(`/api/fba-shipments/${segments[1]}`)
+        .then(res => res.json())
+        .then(res => {
+          if (res.success && res.data) {
+            setDynamicTitle(res.data.plan_name || res.data.shipment_no || '发货详情');
+          } else {
+            setDynamicTitle('发货详情');
+          }
+        })
+        .catch(() => setDynamicTitle('发货详情'));
+    } else {
+      setDynamicTitle('');
+    }
+  }, [pathname]);
 
   if (!authChecked) {
     return (
@@ -44,6 +64,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     currencies: '币种汇率',
     materials: '素材管理',
     pricing: '定价引擎',
+    'fba-shipments': 'FBA发货',
     profile: '个人中心',
   };
 
@@ -51,12 +72,18 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     system: '系统管理',
     platform: '平台店铺',
     products: '产品中心',
+    'fba-shipments': '发货中心',
   };
 
   let title = '工作台';
   if (segments.length > 0) {
     const lastSeg = segments[segments.length - 1];
-    title = pageTitles[lastSeg] || lastSeg;
+    // If last segment looks like a UUID, use dynamic title or parent label
+    if (segments[0] === 'fba-shipments' && segments.length > 1 && dynamicTitle) {
+      title = dynamicTitle;
+    } else {
+      title = pageTitles[lastSeg] || lastSeg;
+    }
   }
   if (segments.length === 1) {
     title = pageTitles[segments[0]] || breadcrumbLabels[segments[0]] || segments[0];
@@ -75,7 +102,12 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       breadcrumbItems.push({ label: pageTitles[seg] || breadcrumbLabels[seg] || seg });
     }
     if (segments.length > 1) {
-      breadcrumbItems.push({ label: title });
+      // For FBA detail page, show dynamic title as last item
+      if (segments[0] === 'fba-shipments' && dynamicTitle) {
+        breadcrumbItems.push({ label: dynamicTitle });
+      } else {
+        breadcrumbItems.push({ label: title });
+      }
     }
   }
 

@@ -87,23 +87,78 @@ export default function RolesPage() {
   };
 
   const toggleMenuId = (id: string) => {
-    setForm((f) => ({
-      ...f,
-      menu_ids: f.menu_ids.includes(id) ? f.menu_ids.filter((m) => m !== id) : [...f.menu_ids, id],
-    }));
+    setForm((f) => {
+      if (f.menu_ids.includes(id)) {
+        // Unchecking: remove this menu and all its children
+        const childIds = getAllChildIds(menuTree, id);
+        return { ...f, menu_ids: f.menu_ids.filter((m) => m !== id && !childIds.includes(m)) };
+      } else {
+        // Checking: add this menu
+        return { ...f, menu_ids: [...f.menu_ids, id] };
+      }
+    });
+  };
+
+  const toggleParentMenu = (menu: Menu) => {
+    setForm((f) => {
+      const childIds = (menu.children || []).map((c) => c.id);
+      const allChildrenChecked = childIds.length > 0 && childIds.every((cid) => f.menu_ids.includes(cid));
+      if (allChildrenChecked) {
+        // Uncheck all children
+        return { ...f, menu_ids: f.menu_ids.filter((m) => m !== menu.id && !childIds.includes(m)) };
+      } else {
+        // Check parent and all children
+        return { ...f, menu_ids: [...new Set([...f.menu_ids, menu.id, ...childIds])] };
+      }
+    });
+  };
+
+  const getAllChildIds = (menus: Menu[], parentId: string): string[] => {
+    const result: string[] = [];
+    for (const m of menus) {
+      if (m.id === parentId) {
+        if (m.children) {
+          for (const c of m.children) {
+            result.push(c.id);
+            result.push(...getAllChildIds(m.children, c.id));
+          }
+        }
+      } else if (m.children) {
+        result.push(...getAllChildIds(m.children, parentId));
+      }
+    }
+    return result;
+  };
+
+  const isParentFullyChecked = (menu: Menu): boolean => {
+    if (!menu.children || menu.children.length === 0) return form.menu_ids.includes(menu.id);
+    return menu.children.every((c) => form.menu_ids.includes(c.id));
+  };
+
+  const isParentPartiallyChecked = (menu: Menu): boolean => {
+    if (!menu.children || menu.children.length === 0) return false;
+    return menu.children.some((c) => form.menu_ids.includes(c.id)) && !isParentFullyChecked(menu);
   };
 
   const renderMenuTree = (menus: Menu[], level = 0): React.ReactNode => {
-    return menus.map((m) => (
-      <div key={m.id}>
-        <div className="flex items-center gap-2 py-1" style={{ paddingLeft: `${level * 20}px` }}>
-          <Checkbox checked={form.menu_ids.includes(m.id)} onCheckedChange={() => toggleMenuId(m.id)} />
-          <span className="text-sm">{m.name}</span>
-          {m.permission_code && <span className="text-xs text-muted-foreground">({m.permission_code})</span>}
+    return menus.map((m) => {
+      const hasChildren = m.children && m.children.length > 0;
+      const isChecked = hasChildren ? isParentFullyChecked(m) : form.menu_ids.includes(m.id);
+      const isPartial = hasChildren ? isParentPartiallyChecked(m) : false;
+      return (
+        <div key={m.id}>
+          <div className="flex items-center gap-2 py-1" style={{ paddingLeft: `${level * 20}px` }}>
+            <Checkbox
+              checked={isPartial ? 'indeterminate' : isChecked}
+              onCheckedChange={() => hasChildren ? toggleParentMenu(m) : toggleMenuId(m.id)}
+            />
+            <span className="text-sm font-medium">{m.name}</span>
+            {m.permission_code && <span className="text-xs text-muted-foreground">({m.permission_code})</span>}
+          </div>
+          {hasChildren && m.children && renderMenuTree(m.children, level + 1)}
         </div>
-        {m.children && m.children.length > 0 && renderMenuTree(m.children, level + 1)}
-      </div>
-    ));
+      );
+    });
   };
 
   const dataScopes = [

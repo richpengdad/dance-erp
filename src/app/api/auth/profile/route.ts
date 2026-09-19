@@ -26,7 +26,56 @@ export async function GET(request: NextRequest) {
     if (error) throw error;
     if (!data) return fail('用户不存在', 404);
 
-    return ok(data);
+    // Get user's allowed menu paths via role_menus
+    const { data: roleMenus } = await supabase
+      .from('user_roles')
+      .select('role_id')
+      .eq('user_id', userId);
+
+    const roleIds = (roleMenus || []).map((r: { role_id: string }) => r.role_id);
+
+    let allowedPaths: string[] = [];
+    let isSuperAdmin = false;
+
+    if (roleIds.includes('r-admin')) {
+      // Super admin: all menus
+      isSuperAdmin = true;
+      const { data: allMenus } = await supabase.from('menus').select('path').not('path', 'is', null);
+      allowedPaths = (allMenus || []).map((m: { path: string }) => m.path);
+    } else if (roleIds.length > 0) {
+      // Get menu IDs for user's roles
+      const { data: rmData } = await supabase
+        .from('role_menus')
+        .select('menu_id')
+        .in('role_id', roleIds);
+
+      const menuIds = [...new Set((rmData || []).map((rm: { menu_id: string }) => rm.menu_id))];
+
+      if (menuIds.length > 0) {
+        // Get menu details
+        const { data: menuRows } = await supabase
+          .from('menus')
+          .select('id, path, parent_id')
+          .in('id', menuIds);
+
+        const menus = (menuRows || []) as { id: string; path: string; parent_id: string | null }[];
+        allowedPaths = menus.map((m) => m.path).filter(Boolean);
+
+        // Also get parent menus for sidebar visibility
+        const parentIds = [...new Set(menus.map(m => m.parent_id).filter(Boolean))] as string[];
+        if (parentIds.length > 0) {
+          const { data: parentMenus } = await supabase
+            .from('menus')
+            .select('id, path')
+            .in('id', parentIds);
+          for (const p of (parentMenus || []) as { id: string; path: string }[]) {
+            if (p.path && !allowedPaths.includes(p.path)) allowedPaths.push(p.path);
+          }
+        }
+      }
+    }
+
+    return ok({ ...data, allowed_menu_paths: allowedPaths, is_super_admin: isSuperAdmin });
   } catch (e) {
     const msg = e instanceof Error ? e.message : '获取用户信息失败';
     return fail(msg);

@@ -58,6 +58,7 @@ export function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const [userInfo, setUserInfo] = useState<{ display_name: string; email: string } | null>(null);
+  const [allowedPaths, setAllowedPaths] = useState<string[] | null>(null);
 
   useEffect(() => {
     try {
@@ -70,7 +71,30 @@ export function AppSidebar() {
         });
       }
     } catch { /* ignore */ }
+
+    // Fetch allowed menu paths
+    fetch('/api/auth/profile')
+      .then(res => res.json())
+      .then(res => {
+        if (res.success && res.data) {
+          setAllowedPaths(res.data.allowed_menu_paths || []);
+          if (res.data.is_super_admin) {
+            setAllowedPaths(null); // null = all menus visible
+          }
+        }
+      })
+      .catch(() => setAllowedPaths([]));
   }, []);
+
+  const hasAccess = (href: string) => {
+    if (allowedPaths === null) return true; // admin or not loaded yet
+    if (!allowedPaths || allowedPaths.length === 0) return false;
+    return allowedPaths.some(p => href === p || (p !== '/' && href.startsWith(p)));
+  };
+
+  const filteredNavGroups = navGroups
+    .map(g => ({ ...g, items: g.items.filter(item => hasAccess(item.href)) }))
+    .filter(g => g.items.length > 0);
 
   const handleLogout = async () => {
     try {
@@ -98,7 +122,7 @@ export function AppSidebar() {
         </div>
       </div>
       <nav className="flex-1 overflow-y-auto px-3 py-4">
-        {navGroups.map((group) => (
+        {filteredNavGroups.map((group) => (
           <div key={group.title} className="mb-6">
             <h3 className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-muted-foreground">
               {group.title}
@@ -127,6 +151,7 @@ export function AppSidebar() {
         ))}
       </nav>
       <div className="border-t border-sidebar-border">
+        {hasAccess('/system/companies') && (
         <Link
           href="/system/companies"
           className={cn(
@@ -139,6 +164,7 @@ export function AppSidebar() {
           <Settings className="h-4 w-4 shrink-0" />
           <span>系统管理</span>
         </Link>
+        )}
         <div className="border-t border-sidebar-border px-4 py-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
