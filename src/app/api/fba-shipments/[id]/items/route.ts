@@ -1,6 +1,27 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId, isAdminUser } from '@/lib/auth';
+
+// Helper: check if user has access to a shipment's store
+async function checkShipmentAccess(request: NextRequest, client: ReturnType<typeof getSupabaseClient>, shipmentId: string): Promise<boolean> {
+  const userId = getCurrentUserId(request);
+  if (!userId) return false;
+  if (isAdminUser(userId)) return true;
+  const { data: shipment } = await client
+    .from('fba_shipments')
+    .select('shop_id')
+    .eq('id', shipmentId)
+    .maybeSingle();
+  if (!shipment) return false;
+  const { data: userStore } = await client
+    .from('user_stores')
+    .select('store_id')
+    .eq('user_id', userId)
+    .eq('store_id', shipment.shop_id)
+    .maybeSingle();
+  return !!userStore;
+}
 
 // GET /api/fba-shipments/[id]/items — list items (optional filter by mapping_status)
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -37,6 +58,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     if (!Array.isArray(body.items)) {
       return fail('items 必须是数组', 400);
+    }
+
+    // Permission check
+    if (!(await checkShipmentAccess(request, client, id))) {
+      return fail('无权编辑此发货计划的商品', 403);
     }
 
     // Validate: new qty can't be less than packed qty (sum of box items)
@@ -98,6 +124,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const client = getSupabaseClient();
     const { id } = await params;
     const body = await request.json();
+
+    // Permission check
+    if (!(await checkShipmentAccess(request, client, id))) {
+      return fail('无权添加此发货计划的商品', 403);
+    }
 
     // Get max sort_order
     const { data: maxItem } = await client

@@ -1,0 +1,88 @@
+import { NextRequest } from 'next/server';
+import { getSupabaseClient } from '@/storage/database/supabase-client';
+
+/**
+ * Get current user ID from cookie.
+ * Returns null if not logged in.
+ */
+export function getCurrentUserId(request: NextRequest): string | null {
+  // Try cookie first
+  const userId = request.cookies.get('erp_user_id')?.value;
+  if (userId) return userId;
+
+  // Fallback: check header (for API clients)
+  const headerUserId = request.headers.get('x-user-id');
+  if (headerUserId) return headerUserId;
+
+  return null;
+}
+
+/**
+ * Check if user is admin (bypasses store-level permissions)
+ */
+export function isAdminUser(userId: string | null): boolean {
+  return userId === 'u-admin';
+}
+
+/**
+ * Get store IDs that the user has access to.
+ * Returns null for admin (means all stores).
+ * Returns empty array if user has no stores assigned.
+ */
+export async function getUserStoreIds(request: NextRequest): Promise<string[] | null> {
+  const userId = getCurrentUserId(request);
+  if (!userId) return [];
+
+  // Admin can access all stores
+  if (isAdminUser(userId)) return null;
+
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from('user_stores')
+    .select('store_id')
+    .eq('user_id', userId);
+
+  if (error) throw new Error(error.message);
+  return (data || []).map((r: { store_id: string }) => r.store_id);
+}
+
+/**
+ * Verify that the user has access to a specific store.
+ * Throws an error if the user doesn't have access.
+ */
+export async function requireStoreAccess(request: NextRequest, storeId: string): Promise<void> {
+  const userId = getCurrentUserId(request);
+  if (!userId) throw new Error('未登录');
+
+  // Admin can access all stores
+  if (isAdminUser(userId)) return;
+
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from('user_stores')
+    .select('store_id')
+    .eq('user_id', userId)
+    .eq('store_id', storeId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error('无权操作此店铺的数据');
+}
+
+/**
+ * Get current user info (for display purposes).
+ */
+export async function getCurrentUser(request: NextRequest) {
+  const userId = getCurrentUserId(request);
+  if (!userId) return null;
+
+  const client = getSupabaseClient();
+  const { data, error } = await client
+    .from('sys_users')
+    .select('id, username, display_name, email')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data;
+}

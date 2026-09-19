@@ -2,6 +2,27 @@ import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
 import { kgToLb, cmToIn, calcVolumeCm3, calcVolumeIn3 } from '@/lib/fba-utils';
+import { getCurrentUserId, isAdminUser } from '@/lib/auth';
+
+// Helper: check if user has access to a shipment's store
+async function checkShipmentAccess(request: NextRequest, client: ReturnType<typeof getSupabaseClient>, shipmentId: string): Promise<boolean> {
+  const userId = getCurrentUserId(request);
+  if (!userId) return false;
+  if (isAdminUser(userId)) return true;
+  const { data: shipment } = await client
+    .from('fba_shipments')
+    .select('shop_id')
+    .eq('id', shipmentId)
+    .maybeSingle();
+  if (!shipment) return false;
+  const { data: userStore } = await client
+    .from('user_stores')
+    .select('store_id')
+    .eq('user_id', userId)
+    .eq('store_id', shipment.shop_id)
+    .maybeSingle();
+  return !!userStore;
+}
 
 // PUT /api/fba-shipments/[id]/boxes/[boxId] — update box
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string; boxId: string }> }) {
@@ -9,6 +30,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id, boxId } = await params;
     const body = await request.json();
+
+    // Permission check
+    if (!(await checkShipmentAccess(request, client, id))) {
+      return fail('无权编辑此装箱数据', 403);
+    }
 
     const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() };
 
@@ -57,10 +83,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 // DELETE /api/fba-shipments/[id]/boxes/[boxId] — delete box
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string; boxId: string }> }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string; boxId: string }> }) {
   try {
     const client = getSupabaseClient();
     const { id, boxId } = await params;
+
+    // Permission check
+    if (!(await checkShipmentAccess(request, client, id))) {
+      return fail('无权删除此装箱数据', 403);
+    }
 
     const { error } = await client
       .from('fba_shipment_boxes')

@@ -1,13 +1,34 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId, isAdminUser } from '@/lib/auth';
 import * as XLSX from 'xlsx';
 
 // POST /api/fba-shipments/[id]/generate — generate 3 Excel files
-export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const client = getSupabaseClient();
     const { id } = await params;
+
+    // Permission check
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
+      const { data: ship } = await client
+        .from('fba_shipments')
+        .select('shop_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (ship) {
+        const { data: userStore } = await client
+          .from('user_stores')
+          .select('store_id')
+          .eq('user_id', userId)
+          .eq('store_id', ship.shop_id)
+          .maybeSingle();
+        if (!userStore) return fail('无权生成此发货计划的文件', 403);
+      }
+    }
 
     // 获取发货计划
     const { data: shipment, error: shipErr } = await client

@@ -2,9 +2,10 @@ import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
 import { kgToLb, cmToIn, calcVolumeCm3, calcVolumeIn3 } from '@/lib/fba-utils';
+import { getCurrentUserId, isAdminUser } from '@/lib/auth';
 
 // GET /api/fba-shipments/[id] — detail with items and boxes
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const client = getSupabaseClient();
     const { id } = await params;
@@ -17,6 +18,18 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     if (error) throw new Error(error.message);
     if (!shipment) return fail('发货计划不存在', 404);
+
+    // Permission check: non-admin users can only view their assigned stores' shipments
+    const userId = getCurrentUserId(request);
+    if (userId && !isAdminUser(userId)) {
+      const { data: userStore } = await client
+        .from('user_stores')
+        .select('store_id')
+        .eq('user_id', userId)
+        .eq('store_id', shipment.shop_id)
+        .maybeSingle();
+      if (!userStore) return fail('无权查看此发货计划', 403);
+    }
 
     // 获取 items
     const { data: items } = await client
@@ -49,6 +62,26 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const body = await request.json();
 
+    // Permission check
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
+      const { data: shipment } = await client
+        .from('fba_shipments')
+        .select('shop_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (shipment) {
+        const { data: userStore } = await client
+          .from('user_stores')
+          .select('store_id')
+          .eq('user_id', userId)
+          .eq('store_id', shipment.shop_id)
+          .maybeSingle();
+        if (!userStore) return fail('无权编辑此发货计划', 403);
+      }
+    }
+
     const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (body.status) updateData.status = body.status;
     if (body.plan_name) updateData.plan_name = body.plan_name;
@@ -68,10 +101,30 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 // DELETE /api/fba-shipments/[id] — delete (cascade items and boxes)
-export async function DELETE(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const client = getSupabaseClient();
     const { id } = await params;
+
+    // Permission check
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
+      const { data: shipment } = await client
+        .from('fba_shipments')
+        .select('shop_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (shipment) {
+        const { data: userStore } = await client
+          .from('user_stores')
+          .select('store_id')
+          .eq('user_id', userId)
+          .eq('store_id', shipment.shop_id)
+          .maybeSingle();
+        if (!userStore) return fail('无权删除此发货计划', 403);
+      }
+    }
 
     await client.from('fba_shipment_boxes').delete().eq('shipment_id', id);
     await client.from('fba_shipment_items').delete().eq('shipment_id', id);

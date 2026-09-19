@@ -1,38 +1,35 @@
+import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail, paginate } from '@/lib/api';
 import type { StoreProduct } from '@/lib/types';
+import { getUserStoreIds, isAdminUser, getCurrentUserId } from '@/lib/auth';
 
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
     const client = getSupabaseClient();
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
     const status = searchParams.get('status') || '';
-    const storeIds = searchParams.get('storeIds') || '';
+    const storeIdsParam = searchParams.get('storeIds') || '';
     const page = parseInt(searchParams.get('page') || '1');
     const pageSize = parseInt(searchParams.get('pageSize') || '20');
-    const userId = request.headers.get('x-user-id') || '';
 
-    // Get user's store_ids for permission check
-    let userStoreIds: string[] = [];
-    let isAdmin = false;
-    if (userId) {
-      const { data: userStores } = await client
-        .from('user_stores')
-        .select('store_id')
-        .eq('user_id', userId);
-      userStoreIds = (userStores || []).map((us: { store_id: string }) => us.store_id);
-
-      const { data: userRoles } = await client
-        .from('user_roles')
-        .select('role_id, roles(code)')
-        .eq('user_id', userId);
-      isAdmin = (userRoles || []).some((ur: { roles: { code: string }[] | null }) => ur.roles?.[0]?.code === 'super_admin');
-    }
+    // Get user's store IDs for permission filtering
+    const userStoreIds = await getUserStoreIds(request);
+    const userId = getCurrentUserId(request);
+    const isAdmin = isAdminUser(userId);
 
     let query = client
       .from('store_products')
       .select('*, store:stores(id, name, company:companies(id, name, code)), product:products(id, sku, name, name_en, category, brand:brands(id, name)), shop_product_variants(id, store_product_id, product_variant_id, shop_sku, sale_price, original_price, status, product_variant:product_variants(id, sku, name, attributes, is_active))', { count: 'exact' });
+
+    // Permission: non-admin users can only see their assigned stores
+    if (!isAdmin && userStoreIds !== null) {
+      if (userStoreIds.length === 0) {
+        return paginate([], 0, page, pageSize);
+      }
+      query = query.in('store_id', userStoreIds);
+    }
 
     if (search) {
       // Two-step search: first find product IDs matching SKU/name, then filter store_products
@@ -52,11 +49,12 @@ export async function GET(request: Request) {
     if (status) {
       query = query.eq('status', status);
     }
-    if (storeIds) {
-      const ids = storeIds.split(',').filter(Boolean);
+    // Additional filter by storeIds param (for admin or multi-store filtering)
+    if (storeIdsParam) {
+      const ids = storeIdsParam.split(',').filter(Boolean);
       if (ids.length === 1) {
         query = query.eq('store_id', ids[0]);
-      } else {
+      } else if (ids.length > 1) {
         query = query.in('store_id', ids);
       }
     }
@@ -80,7 +78,7 @@ export async function GET(request: Request) {
         ...sp,
         variant_count: variants.length,
         price_range: priceRange,
-        isEditable: isAdmin || userStoreIds.includes(sp.store_id),
+        isEditable: isAdmin || (userStoreIds !== null && userStoreIds.includes(sp.store_id)),
       };
     });
 
@@ -90,13 +88,26 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+export async function POST(request: NextRequest) {
   try {
     const client = getSupabaseClient();
     const body = await request.json();
 
     const { store_id, product_id, listing_title, listing_url, currency, variants } = body;
     if (!store_id || !product_id) return fail('店铺和产品不能为空');
+
+    // Permission check
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
+      const { data: userStore } = await client
+        .from('user_stores')
+        .select('store_id')
+        .eq('user_id', userId)
+        .eq('store_id', store_id)
+        .maybeSingle();
+      if (!userStore) return fail('无权操作此店铺的产品', 403);
+    }
 
     // Get store's currency
     const { data: store } = await client.from('stores').select('currency').eq('id', store_id).maybeSingle();

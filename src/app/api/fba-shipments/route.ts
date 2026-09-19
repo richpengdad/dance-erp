@@ -2,18 +2,32 @@ import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail, paginate, getQueryParams } from '@/lib/api';
 import { generateShipmentNo } from '@/lib/fba-utils';
+import { getUserStoreIds, isAdminUser, getCurrentUserId, requireStoreAccess } from '@/lib/auth';
 import * as XLSX from 'xlsx';
 import type { FbaShipment } from '@/lib/types';
 
 // GET /api/fba-shipments — list
-export async function GET(request: Request) {
+export async function GET(request: NextRequest) {
   try {
     const client = getSupabaseClient();
     const params = getQueryParams(request);
 
+    // Permission: non-admin users can only see their assigned stores' shipments
+    const userStoreIds = await getUserStoreIds(request);
+    const userId = getCurrentUserId(request);
+    const isAdmin = isAdminUser(userId);
+
     let query = client
       .from('fba_shipments')
       .select('*, shop:stores(id, name, store_code)', { count: 'exact' });
+
+    // Filter by user's stores for non-admin users
+    if (!isAdmin && userStoreIds !== null) {
+      if (userStoreIds.length === 0) {
+        return paginate([], 0, params.page, params.pageSize);
+      }
+      query = query.in('shop_id', userStoreIds);
+    }
 
     if (params.search) {
       query = query.or(`shipment_no.ilike.%${params.search}%,plan_name.ilike.%${params.search}%`);
@@ -46,6 +60,13 @@ export async function POST(request: NextRequest) {
 
     if (!shopId || !planName) {
       return fail('店铺和计划名称为必填项');
+    }
+
+    // Permission check
+    try {
+      await requireStoreAccess(request, shopId);
+    } catch (authErr) {
+      return fail((authErr as Error).message, 403);
     }
     if (!file) {
       return fail('请上传发货计划 Excel 文件');

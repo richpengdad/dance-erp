@@ -1,9 +1,13 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId } from '@/lib/auth';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+
     const supabase = getSupabaseClient();
 
     const { data, error } = await supabase
@@ -16,7 +20,7 @@ export async function GET() {
           store:stores ( id, name, platform_id, platform:platforms ( id, name, icon ), company:companies ( id, code, name ) )
         )
       `)
-      .eq('id', 'u-admin')
+      .eq('id', userId)
       .single();
 
     if (error) throw error;
@@ -31,6 +35,9 @@ export async function GET() {
 
 export async function PUT(request: NextRequest) {
   try {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+
     const body = await request.json();
     const { display_name, email, phone } = body;
 
@@ -47,15 +54,14 @@ export async function PUT(request: NextRequest) {
     const { data, error } = await supabase
       .from('sys_users')
       .update(updateData)
-      .eq('id', 'u-admin')
-      .select('id, username, email, phone, display_name, updated_at')
+      .eq('id', userId)
+      .select('id, username, email, phone, display_name')
       .single();
 
     if (error) throw error;
-
-    return ok(data, '个人信息更新成功');
+    return ok(data, '个人信息已更新');
   } catch (e) {
-    const msg = e instanceof Error ? e.message : '更新用户信息失败';
+    const msg = e instanceof Error ? e.message : '更新失败';
     return fail(msg);
   }
 }

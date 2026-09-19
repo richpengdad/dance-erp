@@ -1,3 +1,4 @@
+import { NextResponse } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
 
@@ -45,7 +46,7 @@ export async function POST(request: Request) {
       .select('role_id, roles(id, code, name)')
       .eq('user_id', user.id);
 
-    return ok({
+    const responseData = {
       user: {
         id: user.id,
         username: user.username,
@@ -54,7 +55,17 @@ export async function POST(request: Request) {
       },
       stores: userStores || [],
       roles: userRoles || [],
-    }, '登录成功');
+    };
+
+    // Set cookie and return
+    const res = NextResponse.json({ success: true, data: responseData, message: '登录成功' });
+    res.cookies.set('erp_user_id', user.id, {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      maxAge: 86400, // 24 hours
+    });
+    return res;
   } catch (e) {
     return fail((e as Error).message, 500);
   }

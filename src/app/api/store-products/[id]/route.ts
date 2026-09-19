@@ -1,14 +1,15 @@
+import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId, isAdminUser } from '@/lib/auth';
 
 export async function GET(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const client = getSupabaseClient();
     const { id } = await params;
-    const userId = request.headers.get('x-user-id') || '';
 
     const { data, error } = await client
       .from('store_products')
@@ -20,21 +21,20 @@ export async function GET(
     if (!data) return fail('未找到记录', 404);
 
     // Permission check
+    const userId = getCurrentUserId(request);
     let isEditable = false;
     if (userId) {
-      const { data: userStores } = await client
-        .from('user_stores')
-        .select('store_id')
-        .eq('user_id', userId);
-      const userStoreIds = (userStores || []).map((us: { store_id: string }) => us.store_id);
-
-      const { data: userRoles } = await client
-        .from('user_roles')
-        .select('role_id, roles(code)')
-        .eq('user_id', userId);
-      const isAdmin = (userRoles || []).some((ur: { roles: { code: string }[] | null }) => ur.roles?.[0]?.code === 'super_admin');
-
-      isEditable = isAdmin || userStoreIds.includes(data.store_id);
+      if (isAdminUser(userId)) {
+        isEditable = true;
+      } else {
+        const { data: userStore } = await client
+          .from('user_stores')
+          .select('store_id')
+          .eq('user_id', userId)
+          .eq('store_id', data.store_id)
+          .maybeSingle();
+        isEditable = !!userStore;
+      }
     }
 
     return ok({ ...data, isEditable });
@@ -44,7 +44,7 @@ export async function GET(
 }
 
 export async function PUT(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -53,27 +53,22 @@ export async function PUT(
     const body = await request.json();
 
     // Permission check
-    const userId = request.headers.get('x-user-id') || '';
-    if (userId) {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
       const { data: sp } = await client
         .from('store_products')
         .select('store_id')
         .eq('id', id)
         .maybeSingle();
       if (sp) {
-        const { data: userStores } = await client
+        const { data: userStore } = await client
           .from('user_stores')
           .select('store_id')
-          .eq('user_id', userId);
-        const userStoreIds = (userStores || []).map((us: { store_id: string }) => us.store_id);
-        const { data: userRoles } = await client
-          .from('user_roles')
-          .select('role_id, roles(code)')
-          .eq('user_id', userId);
-        const isAdmin = (userRoles || []).some((ur: { roles: { code: string }[] | null }) => ur.roles?.[0]?.code === 'super_admin');
-        if (!isAdmin && !userStoreIds.includes(sp.store_id)) {
-          return fail('无权编辑此店铺产品', 403);
-        }
+          .eq('user_id', userId)
+          .eq('store_id', sp.store_id)
+          .maybeSingle();
+        if (!userStore) return fail('无权编辑此店铺产品', 403);
       }
     }
 
@@ -118,7 +113,7 @@ export async function PUT(
 }
 
 export async function DELETE(
-  request: Request,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -126,34 +121,29 @@ export async function DELETE(
     const { id } = await params;
 
     // Permission check
-    const userId = request.headers.get('x-user-id') || '';
-    if (userId) {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
       const { data: sp } = await client
         .from('store_products')
         .select('store_id')
         .eq('id', id)
         .maybeSingle();
       if (sp) {
-        const { data: userStores } = await client
+        const { data: userStore } = await client
           .from('user_stores')
           .select('store_id')
-          .eq('user_id', userId);
-        const userStoreIds = (userStores || []).map((us: { store_id: string }) => us.store_id);
-        const { data: userRoles } = await client
-          .from('user_roles')
-          .select('role_id, roles(code)')
-          .eq('user_id', userId);
-        const isAdmin = (userRoles || []).some((ur: { roles: { code: string }[] | null }) => ur.roles?.[0]?.code === 'super_admin');
-        if (!isAdmin && !userStoreIds.includes(sp.store_id)) {
-          return fail('无权删除此店铺产品', 403);
-        }
+          .eq('user_id', userId)
+          .eq('store_id', sp.store_id)
+          .maybeSingle();
+        if (!userStore) return fail('无权删除此店铺产品', 403);
       }
     }
 
     const { error } = await client.from('store_products').delete().eq('id', id);
     if (error) throw new Error(error.message);
 
-    return ok({ id }, '删除成功');
+    return ok(null, '删除成功');
   } catch (e) {
     return fail((e as Error).message);
   }
