@@ -337,9 +337,21 @@ export default function FbaShipmentDetailPage() {
       setResults([]);
       return;
     }
-    const res = await apiCall<{ items: Array<{ variant_id: string; label: string; variant_sku: string; product_name: string }> }>(`/api/product-variants/search?q=${encodeURIComponent(keyword)}`, 'GET');
+    const res = await apiCall<{ items: Array<{ variant_id: string; variant_sku: string; variant_name: string; product_name: string; product_sku: string; color: string | null; size: string | null }> }>(`/api/product-variants/search?q=${encodeURIComponent(keyword)}`, 'GET');
     if (res.success && res.data) {
-      setResults(res.data.items);
+      // Build a display label from product name + color/size
+      const mapped = res.data.items.map((v) => {
+        const parts = [v.product_name];
+        if (v.color) parts.push(v.color);
+        if (v.size) parts.push(v.size);
+        return {
+          variant_id: v.variant_id,
+          variant_sku: v.variant_sku,
+          product_name: v.product_name,
+          label: parts.join(' '),
+        };
+      });
+      setResults(mapped);
     }
   };
 

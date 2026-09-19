@@ -11,16 +11,20 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() };
 
+    let merchantSkuForMapping: string | null = null;
+
     // Remap: change merchant_sku and find matching product variant
     if (body.variant_id !== undefined) {
       updateData.variant_id = body.variant_id;
 
       if (body.variant_id) {
-        const { data: variant } = await client
+        const { data: variant, error: varErr } = await client
           .from('product_variants')
-          .select('id, sku, product_id, color, size, status')
+          .select('id, sku, name, product_id, attributes')
           .eq('id', body.variant_id)
           .maybeSingle();
+
+        if (varErr) throw new Error(varErr.message);
 
         if (variant) {
           updateData.product_id = variant.product_id;
@@ -28,6 +32,23 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           updateData.mapping_status = 'mapped';
           if (body.merchant_sku) {
             updateData.merchant_sku = body.merchant_sku;
+            merchantSkuForMapping = body.merchant_sku;
+          }
+
+          // Also update product_name from variant's product if needed
+          if (!body.product_name) {
+            const { data: product } = await client
+              .from('products')
+              .select('name')
+              .eq('id', variant.product_id)
+              .maybeSingle();
+            if (product) {
+              const attrs = variant.attributes || {};
+              const colorSize = [attrs.color, attrs.size].filter(Boolean).join(';');
+              updateData.product_name = colorSize
+                ? `${product.name} ${colorSize}`
+                : product.name;
+            }
           }
         }
       } else {
@@ -75,6 +96,11 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     if (error) throw new Error(error.message);
 
+    // Auto-create store product mapping when remapping
+    if (body.variant_id && merchantSkuForMapping && (body.variant_id as string)) {
+      await autoCreateStoreProductMapping(client, id, body.variant_id, merchantSkuForMapping);
+    }
+
     // Recalculate shipment total_items
     const { data: items } = await client
       .from('fba_shipment_items')
@@ -87,6 +113,98 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     return ok(data, '更新成功');
   } catch (e) {
     return fail((e as Error).message, 500);
+  }
+}
+
+/**
+ * Auto-create store_products + shop_product_variants when matching an unmapped SKU.
+ * One mid-platform variant can map to multiple store SKUs (e.g. 0001-pu, 0001-pu-a).
+ * Dedup key: (store_product_id, product_variant_id, shop_sku)
+ */
+async function autoCreateStoreProductMapping(
+  client: ReturnType<typeof getSupabaseClient>,
+  shipmentId: string,
+  variantId: string,
+  merchantSku: string,
+) {
+  // 1. Get shipment's shop_id (store_id)
+  const { data: shipment, error: shipErr } = await client
+    .from('fba_shipments')
+    .select('shop_id')
+    .eq('id', shipmentId)
+    .maybeSingle();
+
+  if (shipErr || !shipment?.shop_id) return;
+
+  const storeId = shipment.shop_id;
+
+  // 2. Get variant's product_id
+  const { data: variant, error: varErr } = await client
+    .from('product_variants')
+    .select('product_id')
+    .eq('id', variantId)
+    .maybeSingle();
+
+  if (varErr || !variant?.product_id) return;
+
+  const productId = variant.product_id;
+
+  // 3. Find or create store_products (store + product)
+  const { data: existingStoreProduct } = await client
+    .from('store_products')
+    .select('id')
+    .eq('store_id', storeId)
+    .eq('product_id', productId)
+    .neq('status', 'deleted')
+    .maybeSingle();
+
+  let storeProductId: string;
+
+  if (existingStoreProduct) {
+    storeProductId = existingStoreProduct.id;
+  } else {
+    // Get product name for listing_title
+    const { data: product } = await client
+      .from('products')
+      .select('name, sku')
+      .eq('id', productId)
+      .maybeSingle();
+
+    const { data: newStoreProduct, error: createErr } = await client
+      .from('store_products')
+      .insert({
+        store_id: storeId,
+        product_id: productId,
+        listing_title: product?.name || '',
+        status: 'listed',
+      })
+      .select('id')
+      .single();
+
+    if (createErr || !newStoreProduct) return;
+    storeProductId = newStoreProduct.id;
+  }
+
+  // 4. Find or create shop_product_variants (store_product + variant + shop_sku)
+  //    Dedup by (store_product_id, product_variant_id, shop_sku) — allows same
+  //    variant with different shop_sku values
+  const { data: existingVariant } = await client
+    .from('shop_product_variants')
+    .select('id')
+    .eq('store_product_id', storeProductId)
+    .eq('product_variant_id', variantId)
+    .eq('shop_sku', merchantSku)
+    .maybeSingle();
+
+  if (!existingVariant) {
+    await client
+      .from('shop_product_variants')
+      .insert({
+        store_product_id: storeProductId,
+        product_variant_id: variantId,
+        shop_sku: merchantSku,
+        status: 'listed',
+      });
   }
 }
 
