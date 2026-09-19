@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers } from 'lucide-react';
+import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers, Pencil, CheckCircle2, Filter, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -50,6 +50,17 @@ export default function FbaShipmentDetailPage() {
   const [multiCopyBoxNos, setMultiCopyBoxNos] = useState<string[]>([]);
   const [multiCopySaving, setMultiCopySaving] = useState(false);
 
+  // Item filter & edit state
+  const [showUnpackedOnly, setShowUnpackedOnly] = useState(false);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingQty, setEditingQty] = useState<number>(0);
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [batchEditItems, setBatchEditItems] = useState<Record<string, number>>({});
+  const [batchEditSaving, setBatchEditSaving] = useState(false);
+
+  // Box edit mode (editing existing box vs creating new)
+  const [editingBoxId, setEditingBoxId] = useState<string | null>(null);
+
   useEffect(() => {
     loadDetail();
   }, [id]);
@@ -65,7 +76,7 @@ export default function FbaShipmentDetailPage() {
 
   const handleSaveBox = async () => {
     setSavingBox(true);
-    const items = Object.entries(boxItems)
+    const boxItemsArr = Object.entries(boxItems)
       .filter(([, qty]) => qty > 0)
       .map(([itemId, qty]) => {
         const item = shipment?.items?.find((i) => i.id === itemId);
@@ -77,19 +88,92 @@ export default function FbaShipmentDetailPage() {
         };
       });
 
-    const res = await apiCall(`/api/fba-shipments/${id}/boxes`, 'POST', {
+    const payload = {
       ...boxForm,
       weight_kg: parseFloat(boxForm.weight_kg),
       length_cm: parseFloat(boxForm.length_cm),
       width_cm: parseFloat(boxForm.width_cm),
       height_cm: parseFloat(boxForm.height_cm),
-      items,
-    });
+      items: boxItemsArr,
+    };
+
+    let res;
+    if (editingBoxId) {
+      res = await apiCall(`/api/fba-shipments/${id}/boxes/${editingBoxId}`, 'PUT', payload);
+    } else {
+      res = await apiCall(`/api/fba-shipments/${id}/boxes`, 'POST', payload);
+    }
     setSavingBox(false);
     if (res.success) {
       setBoxOpen(false);
       setBoxForm({ box_no: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '' });
       setBoxItems({});
+      setEditingBoxId(null);
+      loadDetail();
+    } else {
+      alert(res.error || '保存失败');
+    }
+  };
+
+  const handleEditBox = (box: FbaShipmentBox) => {
+    setEditingBoxId(box.id);
+    setBoxForm({
+      box_no: box.box_no,
+      weight_kg: String(box.weight_kg),
+      length_cm: String(box.length_cm),
+      width_cm: String(box.width_cm),
+      height_cm: String(box.height_cm),
+    });
+    const newBoxItems: Record<string, number> = {};
+    if (box.items) {
+      for (const bi of box.items) {
+        newBoxItems[bi.item_id] = bi.quantity;
+      }
+    }
+    setBoxItems(newBoxItems);
+    setBoxOpen(true);
+  };
+
+  const handleEditItemQty = (item: FbaShipmentItem) => {
+    setEditingItemId(item.id);
+    setEditingQty(item.actual_qty);
+  };
+
+  const handleSaveItemQty = async () => {
+    if (!editingItemId) return;
+    const res = await apiCall(`/api/fba-shipments/${id}/items`, 'PUT', {
+      items: [{ id: editingItemId, actual_qty: editingQty }],
+    });
+    if (res.success) {
+      setEditingItemId(null);
+      loadDetail();
+    } else {
+      alert(res.error || '保存失败');
+    }
+  };
+
+  const handleOpenBatchEdit = () => {
+    const map: Record<string, number> = {};
+    for (const item of items) {
+      map[item.id] = item.actual_qty;
+    }
+    setBatchEditItems(map);
+    setBatchEditOpen(true);
+  };
+
+  const handleSaveBatchEdit = async () => {
+    const changedItems = items
+      .filter((item) => batchEditItems[item.id] !== item.actual_qty)
+      .map((item) => ({ id: item.id, actual_qty: batchEditItems[item.id] }));
+    if (changedItems.length === 0) {
+      setBatchEditOpen(false);
+      return;
+    }
+    setBatchEditSaving(true);
+    const res = await apiCall(`/api/fba-shipments/${id}/items`, 'PUT', { items: changedItems });
+    setBatchEditSaving(false);
+    if (res.success) {
+      setBatchEditOpen(false);
       loadDetail();
     } else {
       alert(res.error || '保存失败');
@@ -110,6 +194,7 @@ export default function FbaShipmentDetailPage() {
   };
 
   const handleCopyBox = (sourceBox: FbaShipmentBox) => {
+    setEditingBoxId(null);
     setBoxForm({
       box_no: '',
       weight_kg: String(sourceBox.weight_kg),
@@ -284,7 +369,7 @@ export default function FbaShipmentDetailPage() {
 
       {/* Action buttons */}
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => setBoxOpen(true)}>
+        <Button variant="outline" size="sm" onClick={() => { setEditingBoxId(null); setBoxForm({ box_no: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '' }); setBoxItems({}); setBoxOpen(true); }}>
           <Plus className="h-4 w-4 mr-1" />添加装箱数据
         </Button>
         <Button variant="outline" size="sm" onClick={handleGenerate} disabled={generating || items.length === 0}>
@@ -316,6 +401,19 @@ export default function FbaShipmentDetailPage() {
 
       {/* Tab content */}
       {activeTab === 'items' && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Button variant="outline" size="sm" onClick={handleOpenBatchEdit}>
+              <Pencil className="h-4 w-4 mr-1" />编辑发货数量
+            </Button>
+            <Button
+              variant={showUnpackedOnly ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => setShowUnpackedOnly(!showUnpackedOnly)}
+            >
+              <Filter className="h-4 w-4 mr-1" />{showUnpackedOnly ? '显示全部' : '未装箱完成'}
+            </Button>
+          </div>
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead className="bg-muted/50">
@@ -325,15 +423,26 @@ export default function FbaShipmentDetailPage() {
                 <th className="py-2 px-3 text-left font-medium text-muted-foreground">店铺SKU</th>
                 <th className="py-2 px-3 text-left font-medium text-muted-foreground">原产品SKU</th>
                 <th className="py-2 px-3 text-left font-medium text-muted-foreground">产品名称</th>
-                <th className="py-2 px-3 text-right font-medium text-muted-foreground">数量</th>
+                <th className="py-2 px-3 text-right font-medium text-muted-foreground">发货量</th>
+                <th className="py-2 px-3 text-right font-medium text-muted-foreground">已装箱</th>
+                <th className="py-2 px-3 text-right font-medium text-muted-foreground">未装箱</th>
                 <th className="py-2 px-3 text-right font-medium text-muted-foreground">单箱数量</th>
                 <th className="py-2 px-3 text-left font-medium text-muted-foreground">包装盒</th>
                 <th className="py-2 px-3 text-left font-medium text-muted-foreground">映射</th>
+                <th className="py-2 px-3 text-center font-medium text-muted-foreground">操作</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((item: FbaShipmentItem) => (
-                <tr key={item.id} className={`border-b border-border/50 hover:bg-muted/20 ${item.mapping_status === 'failed' ? 'bg-red-50' : ''}`}>
+              {items.filter((item: FbaShipmentItem) => {
+                if (!showUnpackedOnly) return true;
+                const packed = packedQtyMap[item.id] || 0;
+                return packed < item.actual_qty;
+              }).map((item: FbaShipmentItem) => {
+                const packed = packedQtyMap[item.id] || 0;
+                const unboxed = item.actual_qty - packed;
+                const isFullyPacked = unboxed <= 0;
+                return (
+                <tr key={item.id} className={`border-b border-border/50 hover:bg-muted/20 ${item.mapping_status === 'failed' ? 'bg-red-50' : ''} ${isFullyPacked ? 'bg-emerald-50/50' : ''}`}>
                   <td className="py-1.5 px-3 text-xs text-muted-foreground">{item.sort_order}</td>
                   <td className="py-1.5 px-3 font-mono text-xs">{item.fnsku || '-'}</td>
                   <td className="py-1.5 px-3 font-mono text-xs">{item.merchant_sku}</td>
@@ -342,7 +451,27 @@ export default function FbaShipmentDetailPage() {
                     {item.mapping_status === 'failed' && <span className="ml-1 text-red-600">未匹配</span>}
                   </td>
                   <td className="py-1.5 px-3">{item.product_name || '-'}</td>
-                  <td className="py-1.5 px-3 text-right font-mono">{item.actual_qty}</td>
+                  <td className="py-1.5 px-3 text-right font-mono">
+                    {editingItemId === item.id ? (
+                      <input
+                        type="number"
+                        className="w-16 rounded border border-border px-1 py-0.5 text-right text-sm"
+                        value={editingQty}
+                        onChange={(e) => setEditingQty(parseInt(e.target.value) || 0)}
+                        autoFocus
+                      />
+                    ) : item.actual_qty}
+                  </td>
+                  <td className="py-1.5 px-3 text-right font-mono">{packed}</td>
+                  <td className="py-1.5 px-3 text-right font-mono">
+                    {isFullyPacked ? (
+                      <span className="inline-flex items-center gap-0.5 text-emerald-600 font-medium">
+                        <CheckCircle2 className="h-3.5 w-3.5" />已装箱
+                      </span>
+                    ) : (
+                      <span className={unboxed <= (item.units_per_box || 0) ? 'text-orange-600 font-medium' : ''}>{unboxed}</span>
+                    )}
+                  </td>
                   <td className="py-1.5 px-3 text-right font-mono">{item.units_per_box || '-'}</td>
                   <td className="py-1.5 px-3">{item.package_type || '-'}</td>
                   <td className="py-1.5 px-3">
@@ -350,10 +479,28 @@ export default function FbaShipmentDetailPage() {
                       {item.mapping_status === 'mapped' ? '已映射' : item.mapping_status === 'failed' ? '失败' : '待处理'}
                     </span>
                   </td>
+                  <td className="py-1.5 px-3 text-center">
+                    {editingItemId === item.id ? (
+                      <div className="flex items-center justify-center gap-1">
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={handleSaveItemQty}>
+                          <Save className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setEditingItemId(null)}>
+                          取消
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleEditItemQty(item)}>
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
+        </div>
         </div>
       )}
 
@@ -369,6 +516,9 @@ export default function FbaShipmentDetailPage() {
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-medium">{box.box_no}</span>
                   <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleEditBox(box)}>
+                      <Pencil className="h-3.5 w-3.5 mr-1" />编辑
+                    </Button>
                     <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { handleCopyBox(box); setBoxOpen(true); }}>
                       <Copy className="h-3.5 w-3.5 mr-1" />复制
                     </Button>
@@ -454,11 +604,11 @@ export default function FbaShipmentDetailPage() {
       )}
 
       {/* Add Box Dialog */}
-      <Dialog open={boxOpen} onOpenChange={setBoxOpen}>
+      <Dialog open={boxOpen} onOpenChange={(open) => { setBoxOpen(open); if (!open) setEditingBoxId(null); }}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <div className="flex items-center justify-between">
-              <DialogTitle>添加装箱数据</DialogTitle>
+              <DialogTitle>{editingBoxId ? '编辑装箱数据' : '添加装箱数据'}</DialogTitle>
               {shipment.boxes && shipment.boxes.length > 0 && (
                 <Button variant="outline" size="sm" onClick={handleCopyLastBox}>
                   <Copy className="h-4 w-4 mr-1" />复制上一箱
@@ -568,7 +718,7 @@ export default function FbaShipmentDetailPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setBoxOpen(false)}>取消</Button>
             <Button onClick={handleSaveBox} disabled={savingBox || !boxForm.box_no || !boxForm.weight_kg}>
-              {savingBox ? '保存中...' : '确认保存'}
+              {savingBox ? '保存中...' : editingBoxId ? '保存修改' : '确认保存'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -655,6 +805,56 @@ export default function FbaShipmentDetailPage() {
             <Button variant="outline" onClick={() => setMultiCopyOpen(false)}>取消</Button>
             <Button onClick={handleSaveMultiCopy} disabled={multiCopySaving || multiCopyCount <= 0 || !multiCopySource}>
               {multiCopySaving ? '复制中...' : `复制 ${multiCopyCount} 箱`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Batch Edit Items Dialog */}
+      <Dialog open={batchEditOpen} onOpenChange={(open) => !open && setBatchEditOpen(false)}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>编辑发货数量</DialogTitle>
+          </DialogHeader>
+          <div className="py-2 text-sm text-muted-foreground">
+            修改本次发货计划中各商品的发货数量，仅显示有变化的行会高亮。
+          </div>
+          <div className="overflow-x-auto rounded-lg border border-border max-h-[50vh] overflow-y-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 sticky top-0">
+                <tr className="border-b border-border">
+                  <th className="py-2 px-3 text-left font-medium text-muted-foreground">店铺SKU</th>
+                  <th className="py-2 px-3 text-left font-medium text-muted-foreground">产品名称</th>
+                  <th className="py-2 px-3 text-right font-medium text-muted-foreground">原数量</th>
+                  <th className="py-2 px-3 text-right font-medium text-muted-foreground">新数量</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item: FbaShipmentItem) => {
+                  const changed = batchEditItems[item.id] !== item.actual_qty;
+                  return (
+                    <tr key={item.id} className={`border-b border-border/50 ${changed ? 'bg-amber-50' : ''}`}>
+                      <td className="py-1.5 px-3 font-mono text-xs">{item.merchant_sku}</td>
+                      <td className="py-1.5 px-3 text-xs">{item.product_name || '-'}</td>
+                      <td className="py-1.5 px-3 text-right font-mono text-xs text-muted-foreground">{item.actual_qty}</td>
+                      <td className="py-1.5 px-3 text-right">
+                        <input
+                          type="number"
+                          className="w-20 rounded border border-border px-1 py-0.5 text-right text-sm"
+                          value={batchEditItems[item.id] ?? item.actual_qty}
+                          onChange={(e) => setBatchEditItems({ ...batchEditItems, [item.id]: parseInt(e.target.value) || 0 })}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchEditOpen(false)}>取消</Button>
+            <Button onClick={handleSaveBatchEdit} disabled={batchEditSaving}>
+              {batchEditSaving ? '保存中...' : '保存修改'}
             </Button>
           </DialogFooter>
         </DialogContent>
