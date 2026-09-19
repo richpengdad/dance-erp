@@ -42,6 +42,7 @@ export async function POST(request: Request) {
       email: body.email || null,
       phone: body.phone || null,
       display_name: body.display_name,
+      password_hash: body.password || '123456',
       is_active: body.is_active ?? true,
     }).select();
 
