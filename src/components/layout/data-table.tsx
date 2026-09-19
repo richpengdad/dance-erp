@@ -62,9 +62,9 @@ export function DataTable({
       )}
 
       {/* Table */}
-      <div className="overflow-hidden rounded-lg border border-border">
+      <div className="overflow-auto rounded-lg border border-border">
         <table className="w-full text-sm">
-          <thead className="border-b border-border bg-muted/50">
+          <thead className="border-b border-border bg-muted/50 sticky top-0 z-10">
             <tr>{columns}</tr>
           </thead>
           <tbody>

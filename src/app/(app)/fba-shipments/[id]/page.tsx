@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers, Pencil, CheckCircle2, Filter, Save } from 'lucide-react';
+import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers, Pencil, CheckCircle2, Filter, Save, AlertTriangle, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { apiCall } from '@/hooks/use-api';
@@ -30,7 +31,7 @@ export default function FbaShipmentDetailPage() {
   const router = useRouter();
   const [shipment, setShipment] = useState<FbaShipment | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'items' | 'boxes' | 'files'>('items');
+  const [activeTab, setActiveTab] = useState<'items' | 'unmapped' | 'boxes' | 'files'>('items');
 
   // Box dialog state
   const [boxOpen, setBoxOpen] = useState(false);
@@ -60,6 +61,22 @@ export default function FbaShipmentDetailPage() {
 
   // Box edit mode (editing existing box vs creating new)
   const [editingBoxId, setEditingBoxId] = useState<string | null>(null);
+
+  // Remap unmapped SKU state
+  const [remapItemId, setRemapItemId] = useState<string | null>(null);
+  const [remapOpen, setRemapOpen] = useState(false);
+  const [remapSearch, setRemapSearch] = useState('');
+  const [remapResults, setRemapResults] = useState<Array<{ variant_id: string; label: string; variant_sku: string; product_name: string }>>([]);
+  const [remapSelected, setRemapSelected] = useState<string | null>(null);
+  const [remapSaving, setRemapSaving] = useState(false);
+
+  // Manual add product state
+  const [addProductOpen, setAddProductOpen] = useState(false);
+  const [addProductSearch, setAddProductSearch] = useState('');
+  const [addProductResults, setAddProductResults] = useState<Array<{ variant_id: string; label: string; variant_sku: string; product_name: string }>>([]);
+  const [addProductSelected, setAddProductSelected] = useState<string | null>(null);
+  const [addProductForm, setAddProductForm] = useState({ merchant_sku: '', product_name: '', actual_qty: 0, units_per_box: 0 });
+  const [addProductSaving, setAddProductSaving] = useState(false);
 
   useEffect(() => {
     loadDetail();
@@ -141,6 +158,11 @@ export default function FbaShipmentDetailPage() {
 
   const handleSaveItemQty = async () => {
     if (!editingItemId) return;
+    const packed = packedQtyMap[editingItemId] || 0;
+    if (editingQty < packed) {
+      alert(`发货数量不能小于已装箱数量（${packed}）`);
+      return;
+    }
     const res = await apiCall(`/api/fba-shipments/${id}/items`, 'PUT', {
       items: [{ id: editingItemId, actual_qty: editingQty }],
     });
@@ -154,7 +176,7 @@ export default function FbaShipmentDetailPage() {
 
   const handleOpenBatchEdit = () => {
     const map: Record<string, number> = {};
-    for (const item of items) {
+    for (const item of mappedItems) {
       map[item.id] = item.actual_qty;
     }
     setBatchEditItems(map);
@@ -162,12 +184,21 @@ export default function FbaShipmentDetailPage() {
   };
 
   const handleSaveBatchEdit = async () => {
-    const changedItems = items
+    const changedItems = mappedItems
       .filter((item) => batchEditItems[item.id] !== item.actual_qty)
       .map((item) => ({ id: item.id, actual_qty: batchEditItems[item.id] }));
     if (changedItems.length === 0) {
       setBatchEditOpen(false);
       return;
+    }
+    // Validate: new qty can't be less than packed qty
+    for (const ci of changedItems) {
+      const packed = packedQtyMap[ci.id] || 0;
+      if (ci.actual_qty < packed) {
+        const itemName = items.find((i) => i.id === ci.id);
+        alert(`${itemName?.merchant_sku || 'SKU'}: 发货数量不能小于已装箱数量（${packed}）`);
+        return;
+      }
     }
     setBatchEditSaving(true);
     const res = await apiCall(`/api/fba-shipments/${id}/items`, 'PUT', { items: changedItems });
@@ -300,9 +331,115 @@ export default function FbaShipmentDetailPage() {
     }
   };
 
+  // Search product variants for remap / manual add
+  const searchVariants = async (keyword: string, setResults: (r: Array<{ variant_id: string; label: string; variant_sku: string; product_name: string }>) => void) => {
+    if (!keyword.trim()) {
+      setResults([]);
+      return;
+    }
+    const res = await apiCall<{ items: Array<{ variant_id: string; label: string; variant_sku: string; product_name: string }> }>(`/api/product-variants/search?q=${encodeURIComponent(keyword)}`, 'GET');
+    if (res.success && res.data) {
+      setResults(res.data.items);
+    }
+  };
+
+  // Remap handler
+  const handleOpenRemap = (item: FbaShipmentItem) => {
+    setRemapItemId(item.id);
+    setRemapSearch(item.merchant_sku || '');
+    setRemapResults([]);
+    setRemapSelected(null);
+    setRemapOpen(true);
+    // Auto-search with current merchant_sku
+    if (item.merchant_sku) {
+      searchVariants(item.merchant_sku, setRemapResults);
+    }
+  };
+
+  const handleSaveRemap = async () => {
+    if (!remapItemId || !remapSelected) {
+      alert('请选择一个产品规格');
+      return;
+    }
+    setRemapSaving(true);
+    const variant = remapResults.find((r) => r.variant_id === remapSelected);
+    const res = await apiCall(`/api/fba-shipments/${id}/items/${remapItemId}`, 'PUT', {
+      variant_id: remapSelected,
+      merchant_sku: variant?.variant_sku || addProductForm.merchant_sku,
+    });
+    setRemapSaving(false);
+    if (res.success) {
+      setRemapOpen(false);
+      loadDetail();
+    } else {
+      alert(res.error || '保存失败');
+    }
+  };
+
+  // Delete unmapped item
+  const handleDeleteItem = async (itemId: string) => {
+    if (!confirm('确认删除这条记录？')) return;
+    const res = await apiCall(`/api/fba-shipments/${id}/items/${itemId}`, 'DELETE');
+    if (res.success) {
+      loadDetail();
+    } else {
+      alert(res.error || '删除失败');
+    }
+  };
+
+  // Manual add product
+  const handleOpenAddProduct = () => {
+    setAddProductSearch('');
+    setAddProductResults([]);
+    setAddProductSelected(null);
+    setAddProductForm({ merchant_sku: '', product_name: '', actual_qty: 0, units_per_box: 0 });
+    setAddProductOpen(true);
+  };
+
+  const handleSelectVariant = (variantId: string) => {
+    setAddProductSelected(variantId);
+    const variant = addProductResults.find((r) => r.variant_id === variantId);
+    if (variant) {
+      setAddProductForm({
+        merchant_sku: variant.variant_sku,
+        product_name: variant.label,
+        actual_qty: addProductForm.actual_qty,
+        units_per_box: addProductForm.units_per_box,
+      });
+    }
+  };
+
+  const handleSaveAddProduct = async () => {
+    if (!addProductSelected) {
+      alert('请选择一个产品规格');
+      return;
+    }
+    if (addProductForm.actual_qty <= 0) {
+      alert('发货数量必须大于0');
+      return;
+    }
+    setAddProductSaving(true);
+    const res = await apiCall(`/api/fba-shipments/${id}/items`, 'POST', {
+      variant_id: addProductSelected,
+      merchant_sku: addProductForm.merchant_sku,
+      product_name: addProductForm.product_name,
+      actual_qty: addProductForm.actual_qty,
+      units_per_box: addProductForm.units_per_box,
+    });
+    setAddProductSaving(false);
+    if (res.success) {
+      setAddProductOpen(false);
+      loadDetail();
+    } else {
+      alert(res.error || '添加失败');
+    }
+  };
+
   // Calculate packed quantity per item from existing boxes
+  // When editing a box, exclude that box so its items aren't "fully packed"
   const packedQtyMap: Record<string, number> = {};
   for (const box of (shipment?.boxes || [])) {
+    if (editingBoxId && box.id === editingBoxId) continue;
     if (box.items) {
       for (const bi of box.items) {
         packedQtyMap[bi.item_id] = (packedQtyMap[bi.item_id] || 0) + bi.quantity;
@@ -344,6 +481,8 @@ export default function FbaShipmentDetailPage() {
   }
 
   const items = shipment.items || [];
+  const mappedItems = items.filter((i: FbaShipmentItem) => i.mapping_status === 'mapped');
+  const unmappedItems = items.filter((i: FbaShipmentItem) => i.mapping_status !== 'mapped');
   const boxes = shipment.boxes || [];
 
   return (
@@ -383,8 +522,16 @@ export default function FbaShipmentDetailPage() {
           onClick={() => setActiveTab('items')}
           className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'items' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
         >
-          <Package className="h-4 w-4" />发货明细 ({items.length})
+          <Package className="h-4 w-4" />发货明细 ({mappedItems.length})
         </button>
+        {unmappedItems.length > 0 && (
+          <button
+            onClick={() => setActiveTab('unmapped')}
+            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'unmapped' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+          >
+            <AlertTriangle className="h-4 w-4" />未映射SKU ({unmappedItems.length})
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('boxes')}
           className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 transition-colors ${activeTab === 'boxes' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
@@ -405,6 +552,9 @@ export default function FbaShipmentDetailPage() {
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={handleOpenBatchEdit}>
               <Pencil className="h-4 w-4 mr-1" />编辑发货数量
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleOpenAddProduct}>
+              <Plus className="h-4 w-4 mr-1" />添加产品
             </Button>
             <Button
               variant={showUnpackedOnly ? 'default' : 'outline'}
@@ -433,7 +583,7 @@ export default function FbaShipmentDetailPage() {
               </tr>
             </thead>
             <tbody>
-              {items.filter((item: FbaShipmentItem) => {
+              {mappedItems.filter((item: FbaShipmentItem) => {
                 if (!showUnpackedOnly) return true;
                 const packed = packedQtyMap[item.id] || 0;
                 return packed < item.actual_qty;
@@ -501,6 +651,56 @@ export default function FbaShipmentDetailPage() {
             </tbody>
           </table>
         </div>
+        </div>
+      )}
+
+      {activeTab === 'unmapped' && (
+        <div className="space-y-3">
+          {unmappedItems.length === 0 ? (
+            <div className="text-center py-8 text-sm text-muted-foreground">
+              所有SKU均已映射
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full text-sm">
+                <thead className="bg-muted/50 sticky top-0 z-10">
+                  <tr className="border-b border-border">
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">No.</th>
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">店铺SKU</th>
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">产品名称</th>
+                    <th className="py-2 px-3 text-right font-medium text-muted-foreground">发货量</th>
+                    <th className="py-2 px-3 text-left font-medium text-muted-foreground">状态</th>
+                    <th className="py-2 px-3 text-center font-medium text-muted-foreground">操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {unmappedItems.map((item: FbaShipmentItem) => (
+                    <tr key={item.id} className="border-b border-border/50 hover:bg-muted/20 bg-orange-50/30">
+                      <td className="py-1.5 px-3 text-xs text-muted-foreground">{item.sort_order}</td>
+                      <td className="py-1.5 px-3 font-mono text-xs">{item.merchant_sku}</td>
+                      <td className="py-1.5 px-3">{item.product_name || '-'}</td>
+                      <td className="py-1.5 px-3 text-right font-mono">{item.actual_qty}</td>
+                      <td className="py-1.5 px-3">
+                        <span className="inline-flex items-center rounded-full bg-orange-100 px-1.5 py-0.5 text-xs text-orange-700">
+                          {item.mapping_status === 'failed' ? '未匹配' : '待处理'}
+                        </span>
+                      </td>
+                      <td className="py-1.5 px-3 text-center">
+                        <div className="flex items-center justify-center gap-1">
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleOpenRemap(item)}>
+                            <Search className="h-3.5 w-3.5 mr-1" />匹配
+                          </Button>
+                          <Button variant="ghost" size="sm" className="h-7 text-red-600 hover:text-red-700" onClick={() => handleDeleteItem(item.id)}>
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -643,7 +843,7 @@ export default function FbaShipmentDetailPage() {
               <label className="text-sm font-medium mb-2 block">勾选本箱包含的商品</label>
               <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted/50 sticky top-0">
+                  <thead className="bg-muted/50 sticky top-0 z-10">
                     <tr className="border-b border-border">
                       <th className="py-1.5 px-2 text-center font-medium text-muted-foreground w-10">选</th>
                       <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">店铺SKU</th>
@@ -710,7 +910,7 @@ export default function FbaShipmentDetailPage() {
                   </tbody>
                 </table>
               </div>
-              {items.every((item) => (packedQtyMap[item.id] || 0) >= item.actual_qty) && items.length > 0 && (
+              {mappedItems.every((item) => (packedQtyMap[item.id] || 0) >= item.actual_qty) && mappedItems.length > 0 && (
                 <p className="text-xs text-amber-600">所有商品已装箱完毕，无需再添加箱子</p>
               )}
             </div>
@@ -821,7 +1021,7 @@ export default function FbaShipmentDetailPage() {
           </div>
           <div className="overflow-x-auto rounded-lg border border-border max-h-[50vh] overflow-y-auto">
             <table className="w-full text-sm">
-              <thead className="bg-muted/50 sticky top-0">
+              <thead className="bg-muted/50 sticky top-0 z-10">
                 <tr className="border-b border-border">
                   <th className="py-2 px-3 text-left font-medium text-muted-foreground">店铺SKU</th>
                   <th className="py-2 px-3 text-left font-medium text-muted-foreground">产品名称</th>
@@ -830,7 +1030,7 @@ export default function FbaShipmentDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((item: FbaShipmentItem) => {
+                {mappedItems.map((item: FbaShipmentItem) => {
                   const changed = batchEditItems[item.id] !== item.actual_qty;
                   return (
                     <tr key={item.id} className={`border-b border-border/50 ${changed ? 'bg-amber-50' : ''}`}>
@@ -855,6 +1055,140 @@ export default function FbaShipmentDetailPage() {
             <Button variant="outline" onClick={() => setBatchEditOpen(false)}>取消</Button>
             <Button onClick={handleSaveBatchEdit} disabled={batchEditSaving}>
               {batchEditSaving ? '保存中...' : '保存修改'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Remap Unmapped SKU Dialog */}
+      <Dialog open={remapOpen} onOpenChange={(open) => !open && setRemapOpen(false)}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>匹配产品规格</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-sm font-medium mb-1 block">搜索产品规格</label>
+              <Input
+                value={remapSearch}
+                onChange={(e) => {
+                  setRemapSearch(e.target.value);
+                  searchVariants(e.target.value, setRemapResults);
+                }}
+                placeholder="输入产品名称、SKU、颜色、尺码搜索..."
+                className="w-full"
+                autoFocus
+              />
+            </div>
+            <div className="max-h-60 overflow-y-auto rounded-lg border border-border">
+              {remapResults.length === 0 ? (
+                <div className="flex h-20 items-center justify-center text-sm text-muted-foreground">
+                  {remapSearch ? '未找到匹配的产品规格' : '请输入关键词搜索'}
+                </div>
+              ) : (
+                remapResults.map((r) => (
+                  <label
+                    key={r.variant_id}
+                    className={`flex cursor-pointer items-center gap-2 border-b border-border/50 px-3 py-2 text-sm hover:bg-muted/30 last:border-0 ${remapSelected === r.variant_id ? 'bg-primary/10' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      checked={remapSelected === r.variant_id}
+                      onChange={() => setRemapSelected(r.variant_id)}
+                      className="h-4 w-4"
+                    />
+                    <span className="flex-1">{r.label}</span>
+                  </label>
+                ))
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRemapOpen(false)}>取消</Button>
+            <Button onClick={handleSaveRemap} disabled={remapSaving || !remapSelected}>
+              {remapSaving ? '保存中...' : '确认匹配'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Manual Add Product Dialog */}
+      <Dialog open={addProductOpen} onOpenChange={(open) => !open && setAddProductOpen(false)}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>添加发货产品</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-sm font-medium mb-1 block">搜索选择产品规格</label>
+              <Input
+                value={addProductSearch}
+                onChange={(e) => {
+                  setAddProductSearch(e.target.value);
+                  searchVariants(e.target.value, setAddProductResults);
+                }}
+                placeholder="输入产品名称、SKU、颜色、尺码搜索..."
+                className="w-full"
+                autoFocus
+              />
+            </div>
+            <div className="max-h-40 overflow-y-auto rounded-lg border border-border">
+              {addProductResults.length === 0 ? (
+                <div className="flex h-16 items-center justify-center text-sm text-muted-foreground">
+                  {addProductSearch ? '未找到匹配的产品规格' : '请输入关键词搜索'}
+                </div>
+              ) : (
+                addProductResults.map((r) => (
+                  <label
+                    key={r.variant_id}
+                    className={`flex cursor-pointer items-center gap-2 border-b border-border/50 px-3 py-2 text-sm hover:bg-muted/30 last:border-0 ${addProductSelected === r.variant_id ? 'bg-primary/10' : ''}`}
+                  >
+                    <input
+                      type="radio"
+                      checked={addProductSelected === r.variant_id}
+                      onChange={() => handleSelectVariant(r.variant_id)}
+                      className="h-4 w-4"
+                    />
+                    <span className="flex-1">{r.label}</span>
+                  </label>
+                ))
+              )}
+            </div>
+            {addProductSelected && (
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t">
+                <div>
+                  <label className="text-sm font-medium mb-1 block">店铺SKU</label>
+                  <Input
+                    value={addProductForm.merchant_sku}
+                    onChange={(e) => setAddProductForm({ ...addProductForm, merchant_sku: e.target.value })}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">发货数量</label>
+                  <Input
+                    type="number"
+                    value={addProductForm.actual_qty}
+                    onChange={(e) => setAddProductForm({ ...addProductForm, actual_qty: parseInt(e.target.value) || 0 })}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">单箱数量</label>
+                  <Input
+                    type="number"
+                    value={addProductForm.units_per_box}
+                    onChange={(e) => setAddProductForm({ ...addProductForm, units_per_box: parseInt(e.target.value) || 0 })}
+                    className="w-full"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAddProductOpen(false)}>取消</Button>
+            <Button onClick={handleSaveAddProduct} disabled={addProductSaving || !addProductSelected}>
+              {addProductSaving ? '添加中...' : '确认添加'}
             </Button>
           </DialogFooter>
         </DialogContent>
