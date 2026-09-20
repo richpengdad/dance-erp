@@ -52,6 +52,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const itemList = items || [];
     if (itemList.length === 0) return fail('没有发货明细数据，请先上传发货计划Excel');
 
+    // 聚水潭文件只包含已映射的项（有有效的变体SKU）
+    const mappedItems = itemList.filter(
+      (item) => item.mapping_status === 'mapped' && item.original_sku && item.original_sku !== item.merchant_sku
+    );
+
     // 获取 boxes
     const { data: boxes, error: boxesErr } = await client
       .from('fba_shipment_boxes')
@@ -88,12 +93,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const amazonSheet = XLSX.utils.aoa_to_sheet(amazonData);
     XLSX.utils.book_append_sheet(amazonWs, amazonSheet, 'Create workflow – template');
 
-    // ==================== 2. 聚水潭上传模板 ====================
+    // ==================== 2. 聚水潭上传模板（仅已映射项） ====================
     const jstData: (string | number)[][] = [
       ['商品编码', '数量', '产品'],
     ];
 
-    for (const item of itemList) {
+    for (const item of mappedItems) {
       const it = item as Record<string, unknown>;
       jstData.push([
         String(it.original_sku || ''),
@@ -151,7 +156,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         type: 'jushuitan',
         size: jstBuf.length,
         data: jstBuf.toString('base64'),
-        preview: jstData.slice(1, 1 + Math.min(itemList.length, 20)).map((row) => ({
+        preview: jstData.slice(1, 1 + Math.min(mappedItems.length, 20)).map((row) => ({
           original_sku: row[0],
           quantity: row[1],
           product_name: row[2],
@@ -185,8 +190,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       plan_name: shipment.plan_name,
       total_items: itemList.length,
       total_boxes: boxList.length,
+      mapped_items: mappedItems.length,
+      unmapped_count: itemList.length - mappedItems.length,
       files,
-    }, '发货文件已生成');
+    }, itemList.length - mappedItems.length > 0
+      ? `发货文件已生成，其中聚水潭文件包含 ${mappedItems.length} 条已映射商品，${itemList.length - mappedItems.length} 条未映射商品未包含`
+      : '发货文件已生成');
   } catch (e) {
     return fail((e as Error).message, 500);
   }

@@ -478,8 +478,11 @@ export default function FbaShipmentDetailPage() {
   };
 
   const handleDownload = (file: GeneratedFile) => {
+    const isXls = file.name.endsWith('.xls');
     const blob = new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      type: isXls
+        ? 'application/vnd.ms-excel'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
