@@ -174,10 +174,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       },
     ];
 
-    // 更新发货计划状态
+    // 更新发货计划状态 + 保存生成的文件到数据库
     await client
       .from('fba_shipments')
-      .update({ status: 'generated', updated_at: new Date().toISOString() })
+      .update({ status: 'generated', generated_files: files, updated_at: new Date().toISOString() })
       .eq('id', id);
 
     return ok({

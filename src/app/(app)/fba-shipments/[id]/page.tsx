@@ -88,6 +88,11 @@ export default function FbaShipmentDetailPage() {
     setLoading(false);
     if (res.success && res.data) {
       setShipment(res.data);
+      // Restore generated files from database
+      const shipData = res.data as FbaShipment & { generated_files?: GeneratedFile[] };
+      if (shipData.generated_files && shipData.generated_files.length > 0) {
+        setGeneratedFiles(shipData.generated_files);
+      }
     }
   };
 
