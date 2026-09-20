@@ -35,13 +35,16 @@ export async function POST(request: Request) {
     const client = getSupabaseClient();
     const body = await request.json();
 
-    if (!body.name || !body.code) {
-      return fail('角色名称和编码为必填项');
+    if (!body.name) {
+      return fail('角色名称为必填项');
     }
+
+    // Auto-generate role code if not provided
+    const roleCode = body.code || `role_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
     const { data, error } = await client.from('roles').insert({
       name: body.name,
-      code: body.code,
+      code: roleCode,
       company_id: body.company_id || null,
       data_scope: body.data_scope || 'self',
       description: body.description || null,
@@ -53,7 +56,18 @@ export async function POST(request: Request) {
       throw new Error(error.message);
     }
 
-    return ok(data[0] as Role, '创建成功');
+    const newRole = data[0] as Role;
+
+    // Save menu associations
+    if (body.menu_ids !== undefined && Array.isArray(body.menu_ids)) {
+      const menuIds: string[] = body.menu_ids;
+      if (menuIds.length > 0) {
+        const records = menuIds.map((mid: string) => ({ role_id: newRole.id, menu_id: mid }));
+        await client.from('role_menus').insert(records);
+      }
+    }
+
+    return ok(newRole, '创建成功');
   } catch (e) {
     return fail((e as Error).message, 500);
   }

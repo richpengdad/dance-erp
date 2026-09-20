@@ -68,9 +68,14 @@ export default function RolesPage() {
   };
 
   const handleSave = async () => {
-    if (!form.name || !form.code) { alert('角色名称和编码为必填项'); return; }
+    if (!form.name) { alert('角色名称为必填项'); return; }
     setSaving(true);
-    const res = editing ? await apiCall(`/api/roles/${editing.id}`, 'PUT', form) : await apiCall('/api/roles', 'POST', form);
+    const payload = { ...form };
+    if (!editing) {
+      // Auto-generate code for new roles
+      payload.code = `role_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    }
+    const res = editing ? await apiCall(`/api/roles/${editing.id}`, 'PUT', payload) : await apiCall('/api/roles', 'POST', payload);
     setSaving(false);
     if (res.success) { setDialogOpen(false); refresh(); } else alert(res.error);
   };
@@ -211,8 +216,8 @@ export default function RolesPage() {
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </div>
             <div className="space-y-1.5">
-              <Label>角色编码 *</Label>
-              <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} disabled={!!editing} placeholder="如: role_manager" />
+              <Label>角色编码</Label>
+              <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} disabled={!!editing} placeholder={editing ? '' : '创建时自动生成'} readOnly={!editing} className={!editing ? 'bg-muted text-muted-foreground' : ''} />
             </div>
             <div className="space-y-1.5">
               <Label>关联公司</Label>
