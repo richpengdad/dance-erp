@@ -179,45 +179,62 @@ export async function POST(request: NextRequest) {
     // 执行 SKU 映射：匹配 store_product_variants.shop_sku → product.sku
     const merchantSkus = items.map((i) => i.merchant_sku as string);
 
-    // 查询 store_products 关联的 shop_product_variants
+    // 查询 store_products 关联的 shop_product_variants（含产品规格SKU）
     const { data: spvData } = await client
       .from('shop_product_variants')
-      .select('id, shop_sku, store_product_id, store_products!inner(product_id, products!inner(sku))')
+      .select('id, shop_sku, product_variant_id, store_products!inner(product_id, products!inner(sku))')
       .in('shop_sku', merchantSkus);
 
-    // 构建 merchant_sku → original_sku 映射
+    // 查询 product_variants 以获取规格级 SKU
+    const variantIds = (spvData || [])
+      .map((spv) => (spv as Record<string, unknown>).product_variant_id as string)
+      .filter(Boolean);
+    let variantSkuMap: Record<string, { sku: string; product_id: string }> = {};
+    if (variantIds.length > 0) {
+      const { data: pvData } = await client
+        .from('product_variants')
+        .select('id, sku, product_id')
+        .in('id', variantIds);
+      for (const pv of (pvData || [])) {
+        variantSkuMap[pv.id] = { sku: pv.sku, product_id: pv.product_id };
+      }
+    }
+
+    // 构建 merchant_sku → original_sku 映射（使用规格级 SKU）
     const skuMap: Record<string, { original_sku: string; product_id: string; variant_id: string }> = {};
     for (const spv of (spvData || [])) {
       const sp = (spv as Record<string, unknown>).store_products as Record<string, unknown>;
       const product = sp?.products as Record<string, unknown>;
+      const pvId = (spv as Record<string, unknown>).product_variant_id as string | null;
+      const variantInfo = pvId ? variantSkuMap[pvId] : null;
       if (spv.shop_sku && product?.sku) {
         skuMap[spv.shop_sku] = {
-          original_sku: product.sku as string,
+          original_sku: variantInfo?.sku || (product.sku as string),
           product_id: sp?.product_id as string,
-          variant_id: spv.id,
+          variant_id: pvId || '',
         };
       }
     }
 
-    // 如果直接匹配失败，尝试用 mapShopSkuToOriginalSku 的结果匹配 products.sku
+    // 如果直接匹配失败，尝试用 mapShopSkuToOriginalSku 的结果匹配 product_variants.sku
     const unmappedSkus = merchantSkus.filter((sku) => !skuMap[sku]);
     if (unmappedSkus.length > 0) {
       const originalSkus = unmappedSkus.map(mapShopSkuToOriginalSku);
-      const { data: productData } = await client
-        .from('products')
-        .select('id, sku')
+      const { data: pvFallbackData } = await client
+        .from('product_variants')
+        .select('id, sku, product_id')
         .in('sku', originalSkus);
 
-      const productSkuMap: Record<string, { product_id: string; original_sku: string }> = {};
-      for (const p of (productData || [])) {
-        productSkuMap[p.sku] = { product_id: p.id, original_sku: p.sku };
+      const variantFallbackMap: Record<string, { id: string; product_id: string; sku: string }> = {};
+      for (const pv of (pvFallbackData || [])) {
+        variantFallbackMap[pv.sku] = { id: pv.id, product_id: pv.product_id, sku: pv.sku };
       }
 
       for (const merchantSku of unmappedSkus) {
         const origSku = mapShopSkuToOriginalSku(merchantSku);
-        const match = productSkuMap[origSku];
+        const match = variantFallbackMap[origSku];
         if (match) {
-          skuMap[merchantSku] = { original_sku: match.original_sku, product_id: match.product_id, variant_id: '' };
+          skuMap[merchantSku] = { original_sku: match.sku, product_id: match.product_id, variant_id: match.id };
         }
       }
     }
