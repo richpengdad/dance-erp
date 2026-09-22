@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Building2, Tag, Users, Shield, Globe } from 'lucide-react';
+import { Building2, Tag, Users, Shield, Globe, Box } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const systemTabs = [
@@ -11,6 +11,7 @@ const systemTabs = [
   { title: '平台管理', href: '/system/platforms', icon: Globe },
   { title: '用户管理', href: '/system/users', icon: Users },
   { title: '角色权限', href: '/system/roles', icon: Shield },
+  { title: '包装盒管理', href: '/system/package-boxes', icon: Box },
 ];
 
 export default function SystemLayout({ children }: { children: React.ReactNode }) {
