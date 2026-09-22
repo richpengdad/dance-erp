@@ -860,12 +860,38 @@ export default function FbaShipmentDetailPage() {
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium mb-2 block">勾选本箱包含的商品</label>
-              <div className="max-h-56 overflow-y-auto rounded-lg border border-border">
+              <div className="flex items-center justify-between mb-2">
+                <label className="text-sm font-medium block">勾选本箱包含的商品</label>
+                <span className="text-xs text-muted-foreground">
+                  已选 {Object.keys(boxItems).filter((k) => boxItems[k] > 0).length} / {mappedItems.filter((item) => (packedQtyMap[item.id] || 0) < item.actual_qty).length}
+                </span>
+              </div>
+              <div className="max-h-56 overflow-y-auto rounded-lg border border-border relative">
                 <table className="w-full text-sm">
-                  <thead className="bg-muted/50 sticky top-0 z-10">
+                  <thead className="bg-muted/80 sticky top-0 z-20 shadow-sm">
                     <tr className="border-b border-border">
-                      <th className="py-1.5 px-2 text-center font-medium text-muted-foreground w-10">选</th>
+                      <th className="py-1.5 px-2 text-center font-medium text-muted-foreground w-10">
+                        <Checkbox
+                          checked={mappedItems.length > 0 && mappedItems.filter((item) => (packedQtyMap[item.id] || 0) < item.actual_qty).every((item) => boxItems[item.id] !== undefined && boxItems[item.id] > 0)}
+                          onCheckedChange={(checked) => {
+                            if (checked) {
+                              // Select all available items
+                              const next = { ...boxItems };
+                              for (const item of mappedItems) {
+                                const packed = packedQtyMap[item.id] || 0;
+                                const remaining = item.actual_qty - packed;
+                                if (remaining > 0) {
+                                  next[item.id] = Math.min(item.units_per_box || remaining, remaining);
+                                }
+                              }
+                              setBoxItems(next);
+                            } else {
+                              // Uncheck all
+                              setBoxItems({});
+                            }
+                          }}
+                        />
+                      </th>
                       <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">店铺SKU</th>
                       <th className="py-1.5 px-2 text-left font-medium text-muted-foreground">产品名称</th>
                       <th className="py-1.5 px-2 text-right font-medium text-muted-foreground">发货量</th>
@@ -874,7 +900,7 @@ export default function FbaShipmentDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((item) => {
+                    {mappedItems.map((item) => {
                       const packed = packedQtyMap[item.id] || 0;
                       const remaining = item.actual_qty - packed;
                       const isFullyPacked = remaining <= 0;
