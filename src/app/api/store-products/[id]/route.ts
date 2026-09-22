@@ -77,6 +77,7 @@ export async function PUT(
     if (body.listing_url !== undefined) updateData.listing_url = body.listing_url || null;
     if (body.currency !== undefined) updateData.currency = body.currency;
     if (body.status !== undefined) updateData.status = body.status;
+    if (body.package_box_id !== undefined) updateData.package_box_id = body.package_box_id || null;
 
     const { data, error } = await client
       .from('store_products')

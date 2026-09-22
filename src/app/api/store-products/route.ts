@@ -64,8 +64,25 @@ export async function GET(request: NextRequest) {
     const { data, error, count } = await query;
     if (error) throw new Error(error.message);
 
+    // Fetch package box info separately (avoid PostgREST schema cache issues)
+    const pbIds = [...new Set((data || []).map((r: { package_box_id: string | null }) => r.package_box_id).filter(Boolean))] as string[];
+    let pbMap: Record<string, { id: string; name: string; length_cm: string | null; width_cm: string | null; height_cm: string | null; weight_kg: string | null }> = {};
+    if (pbIds.length > 0) {
+      const { data: pbData } = await client
+        .from('package_boxes')
+        .select('id, name, length_cm, width_cm, height_cm, weight_kg')
+        .in('id', pbIds);
+      if (pbData) {
+        pbMap = Object.fromEntries(pbData.map((p: { id: string; name: string; length_cm: string | null; width_cm: string | null; height_cm: string | null; weight_kg: string | null }) => [p.id, p]));
+      }
+    }
+    const dataWithPb = (data || []).map((r: Record<string, unknown>) => ({
+      ...r,
+      package_box: r.package_box_id ? pbMap[r.package_box_id as string] || null : null,
+    })) as (StoreProduct & { package_box?: { id: string; name: string; length_cm: string | null; width_cm: string | null; height_cm: string | null; weight_kg: string | null } | null; shop_product_variants?: Array<{ sale_price: string | null; original_price: string | null; status: string }> })[];
+
     // Enrich with isEditable, variant_count, price_range
-    const enriched = (data || []).map((sp: StoreProduct & { shop_product_variants?: Array<{ sale_price: string | null; original_price: string | null; status: string }> }) => {
+    const enriched = dataWithPb.map((sp) => {
       const variants = sp.shop_product_variants || [];
       const prices = variants.map((v) => v.sale_price).filter(Boolean) as string[];
       const minPrice = prices.length > 0 ? Math.min(...prices.map(Number)) : null;

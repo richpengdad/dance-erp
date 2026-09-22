@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, Fragment } from 'react';
-import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle } from 'lucide-react';
+import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -77,6 +77,21 @@ export default function StoreProductsPage() {
   const [clearing, setClearing] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
+  // Package box dialog state
+  const [pkgDialogOpen, setPkgDialogOpen] = useState(false);
+  const [pkgEditId, setPkgEditId] = useState<string | null>(null);
+  const [pkgBoxId, setPkgBoxId] = useState('');
+  const [packageBoxes, setPackageBoxes] = useState<Array<{ id: string; name: string }>>([]);
+  const [pkgSaving, setPkgSaving] = useState(false);
+
+  // Batch package box dialog state
+  const [batchPkgOpen, setBatchPkgOpen] = useState(false);
+  const [batchPkgStoreIds, setBatchPkgStoreIds] = useState<string[]>([]);
+  const [batchPkgCategories, setBatchPkgCategories] = useState<string[]>([]);
+  const [batchPkgBoxId, setBatchPkgBoxId] = useState('');
+  const [batchPkgSaving, setBatchPkgSaving] = useState(false);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
+
   const storeIdsParam = storeFilter.length > 0 ? storeFilter.join(',') : undefined;
   const listStoreCurrency = stores.find((s) => s.id === listStoreId)?.currency || 'USD';
 
@@ -88,6 +103,22 @@ export default function StoreProductsPage() {
     (async () => {
       const res = await apiCall<{ stores: Store[] }>('/api/options', 'GET');
       if (res.success && res.data) setStores(res.data.stores || []);
+    })();
+  }, []);
+
+  // Load package boxes and categories
+  useEffect(() => {
+    (async () => {
+      const res = await apiCall<{ items: Array<{ id: string; name: string }> }>(`/api/package-boxes?active=true&pageSize=200`, 'GET');
+      if (res.success && res.data) setPackageBoxes(res.data.items || []);
+      // Load distinct product categories
+      const catRes = await apiCall<{ items: Array<{ category: string | null }> }>(`/api/products?pageSize=500`, 'GET');
+      if (catRes.success && catRes.data) {
+        const cats = (catRes.data.items || [])
+          .map((p) => p.category)
+          .filter((c): c is string => !!c && c.trim() !== '');
+        setAvailableCategories([...new Set(cats)].sort());
+      }
     })();
   }, []);
 
@@ -303,6 +334,68 @@ export default function StoreProductsPage() {
     setImporting(false);
   };
 
+  // === Package Box Config ===
+  const openPkgDialog = (sp: StoreProduct) => {
+    setPkgEditId(sp.id);
+    setPkgBoxId(sp.package_box_id || '');
+    setPkgDialogOpen(true);
+  };
+
+  const handleSavePkg = async () => {
+    if (!pkgEditId) return;
+    setPkgSaving(true);
+    const res = await apiCall(`/api/store-products/${pkgEditId}`, 'PUT', { package_box_id: pkgBoxId || null });
+    setPkgSaving(false);
+    if (res.success) {
+      setPkgDialogOpen(false);
+      refresh();
+    } else {
+      alert(res.error || '保存失败');
+    }
+  };
+
+  const openBatchPkgDialog = () => {
+    setBatchPkgOpen(true);
+    setBatchPkgStoreIds([]);
+    setBatchPkgCategories([]);
+    setBatchPkgBoxId('');
+  };
+
+  const toggleBatchPkgStore = (id: string) => {
+    setBatchPkgStoreIds((s) => {
+      const ns = [...s];
+      ns.includes(id) ? ns.splice(ns.indexOf(id), 1) : ns.push(id);
+      return ns;
+    });
+  };
+
+  const toggleBatchPkgCategory = (cat: string) => {
+    setBatchPkgCategories((s) => {
+      const ns = [...s];
+      ns.includes(cat) ? ns.splice(ns.indexOf(cat), 1) : ns.push(cat);
+      return ns;
+    });
+  };
+
+  const handleBatchSavePkg = async () => {
+    if (batchPkgStoreIds.length === 0) { alert('请选择至少一个店铺'); return; }
+    if (!batchPkgBoxId) { alert('请选择包装盒'); return; }
+    setBatchPkgSaving(true);
+    const res = await apiCall<{ updated: number; message?: string }>('/api/store-products/batch/package-box', 'PUT', {
+      store_ids: batchPkgStoreIds,
+      categories: batchPkgCategories,
+      package_box_id: batchPkgBoxId,
+    });
+    setBatchPkgSaving(false);
+    if (res.success) {
+      setBatchPkgOpen(false);
+      refresh();
+      alert(res.data?.message || `已更新 ${res.data?.updated || 0} 个店铺产品`);
+    } else {
+      alert(res.error || '批量设置失败');
+    }
+  };
+
   // === Batch Clear ===
   const openClearDialog = () => {
     setClearDialogOpen(true);
@@ -350,6 +443,7 @@ export default function StoreProductsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={openImportDialog}><FileSpreadsheet className="h-4 w-4 mr-1" />导入店铺产品</Button>
+          <Button variant="outline" onClick={openBatchPkgDialog}><Box className="h-4 w-4 mr-1" />批量设置包装盒</Button>
           <Button variant="outline" onClick={openClearDialog}><Trash2 className="h-4 w-4 mr-1" />批量清除</Button>
           <Button onClick={openListDialog}><Upload className="h-4 w-4 mr-1" />上架产品</Button>
         </div>
@@ -388,7 +482,7 @@ export default function StoreProductsPage() {
         onPageChange={setPage}
         columns={<>
           <Th className="w-8"></Th>
-          <Th>店铺</Th><Th>产品</Th><Th>规格数</Th><Th>售价范围</Th><Th>状态</Th><Th className="text-right">操作</Th>
+          <Th>店铺</Th><Th>产品</Th><Th>分类</Th><Th>包装盒</Th><Th>规格数</Th><Th>售价范围</Th><Th>状态</Th><Th className="text-right">操作</Th>
         </>}
       >
         {data.map((sp) => {
@@ -407,6 +501,16 @@ export default function StoreProductsPage() {
                 </Td>
                 <Td className="text-sm">{sp.store?.name || '-'}</Td>
                 <Td className="font-medium text-sm"><Link2 className="inline mr-1 h-3 w-3 text-muted-foreground" />{sp.product?.sku || '-'} {sp.product?.name || ''}</Td>
+                <Td className="text-sm text-muted-foreground">{sp.product?.category || '-'}</Td>
+                <Td className="text-sm">
+                  {sp.package_box ? (
+                    <span className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 py-0.5 text-xs text-violet-700">
+                      <Box className="h-3 w-3" />{sp.package_box.name}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">未配置</span>
+                  )}
+                </Td>
                 <Td className="text-sm">
                   {variants.length > 0 ? (
                     <span className="font-mono">{listedCount}/{variants.length}</span>
@@ -418,6 +522,7 @@ export default function StoreProductsPage() {
                   <div className="flex items-center justify-end gap-1">
                     {sp.isEditable !== false && (
                       <>
+                        <Button variant="ghost" size="sm" title="配置包装盒" onClick={() => openPkgDialog(sp)}><Box className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" onClick={() => openEdit(sp)}><Pencil className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" onClick={() => setDeleteId(sp.id)} className="text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
                       </>
@@ -428,7 +533,7 @@ export default function StoreProductsPage() {
               {isExpanded && variants.length > 0 && (
                 <tr className="bg-muted/20">
                   <td></td>
-                  <td colSpan={6}>
+                  <td colSpan={8}>
                     <div className="space-y-1 py-1">
                       {variants.map((v) => (
                         <div key={v.id} className="flex items-center gap-4 rounded border border-border/50 bg-background px-3 py-1.5 text-xs">
@@ -795,6 +900,97 @@ export default function StoreProductsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Package Box Config Dialog */}
+      <Dialog open={pkgDialogOpen} onOpenChange={setPkgDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>配置包装盒</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <Label>选择包装盒</Label>
+              <select
+                value={pkgBoxId}
+                onChange={(e) => setPkgBoxId(e.target.value)}
+                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+              >
+                <option value="">不使用包装盒</option>
+                {packageBoxes.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground">包装盒信息将用于生成标签组发货文件</p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPkgDialogOpen(false)}>取消</Button>
+            <Button onClick={handleSavePkg} disabled={pkgSaving}>{pkgSaving ? '保存中...' : '保存'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Batch Package Box Dialog */}
+      <Dialog open={batchPkgOpen} onOpenChange={setBatchPkgOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>批量设置包装盒</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <Label>选择店铺 <span className="text-muted-foreground">（已选 {batchPkgStoreIds.length}）</span></Label>
+              <div className="mt-1 max-h-40 space-y-1 overflow-auto rounded-lg border p-2">
+                {stores.map((s) => (
+                  <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-muted/50">
+                    <Checkbox
+                      checked={batchPkgStoreIds.includes(s.id)}
+                      onCheckedChange={() => toggleBatchPkgStore(s.id)}
+                    />
+                    <span className="text-sm">{s.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Label>产品分类筛选 <span className="text-muted-foreground">（可选，不选则全部）</span></Label>
+              {availableCategories.length > 0 ? (
+                <div className="mt-1 max-h-40 space-y-1 overflow-auto rounded-lg border p-2">
+                  {availableCategories.map((cat) => (
+                    <label key={cat} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-muted/50">
+                      <Checkbox
+                        checked={batchPkgCategories.includes(cat)}
+                        onCheckedChange={() => toggleBatchPkgCategory(cat)}
+                      />
+                      <span className="text-sm">{cat}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-1 text-xs text-muted-foreground">暂无分类数据</p>
+              )}
+            </div>
+            <div>
+              <Label>选择包装盒 <span className="text-destructive">*</span></Label>
+              <select
+                value={batchPkgBoxId}
+                onChange={(e) => setBatchPkgBoxId(e.target.value)}
+                className="mt-1 flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+              >
+                <option value="">请选择包装盒</option>
+                {packageBoxes.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchPkgOpen(false)}>取消</Button>
+            <Button onClick={handleBatchSavePkg} disabled={batchPkgSaving || !batchPkgBoxId || batchPkgStoreIds.length === 0}>
+              {batchPkgSaving ? '设置中...' : '批量设置'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

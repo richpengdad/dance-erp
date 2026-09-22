@@ -57,6 +57,40 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       (item) => item.mapping_status === 'mapped' && item.original_sku && item.original_sku !== item.merchant_sku
     );
 
+    // 查询店铺产品的包装盒配置（通过 merchant_sku → shop_product_variants → store_products → package_boxes）
+    const productIds = [...new Set(itemList.map((it) => it.product_id).filter(Boolean))] as string[];
+    const packageBoxMap: Record<string, { name: string; length_cm: string | null; width_cm: string | null; height_cm: string | null; weight_kg: string | null }> = {};
+
+    if (productIds.length > 0) {
+      // Fetch store_products with package_box_id, then fetch package_boxes separately
+      const { data: spData } = await client
+        .from('store_products')
+        .select('id, product_id, package_box_id')
+        .eq('store_id', shipment.shop_id)
+        .in('product_id', productIds)
+        .not('package_box_id', 'is', null);
+
+      if (spData) {
+        const pbIds = [...new Set(spData.map((sp: { package_box_id: string }) => sp.package_box_id).filter(Boolean))] as string[];
+        let pbData: Array<{ id: string; name: string; length_cm: string | null; width_cm: string | null; height_cm: string | null; weight_kg: string | null }> = [];
+        if (pbIds.length > 0) {
+          const { data: pbResult } = await client
+            .from('package_boxes')
+            .select('id, name, length_cm, width_cm, height_cm, weight_kg')
+            .in('id', pbIds);
+          pbData = pbResult || [];
+        }
+        const pbMap = Object.fromEntries(pbData.map((p) => [p.id, p]));
+        for (const sp of spData) {
+          const row = sp as { product_id: string; package_box_id: string };
+          const pb = pbMap[row.package_box_id];
+          if (pb && row.product_id) {
+            packageBoxMap[row.product_id] = { name: pb.name, length_cm: pb.length_cm, width_cm: pb.width_cm, height_cm: pb.height_cm, weight_kg: pb.weight_kg };
+          }
+        }
+      }
+    }
+
     // 获取 boxes
     const { data: boxes, error: boxesErr } = await client
       .from('fba_shipment_boxes')
@@ -119,6 +153,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     let no = 1;
     for (const item of itemList) {
       const it = item as Record<string, unknown>;
+      const productId = it.product_id as string | null;
+      const pkgBox = productId ? packageBoxMap[productId] : null;
+      const pkgName = pkgBox?.name || it.package_type || '';
       labelData.push([
         no++,
         String(it.fnsku || ''),
@@ -126,7 +163,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         String(it.product_name || ''),
         Number(it.units_per_box) || 0,
         Number(it.total_qty) || Number(it.actual_qty) || 0,
-        String(it.package_type || ''),
+        String(pkgName),
       ]);
     }
 

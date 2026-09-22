@@ -180,16 +180,34 @@ export interface StoreProduct {
   compare_at_price: string | null;
   currency: string;
   status: 'pending' | 'listed' | 'unlisted' | 'error';
+  package_box_id: string | null;
   last_sync_at: string | null;
   sync_error: string | null;
   created_at: string;
   updated_at: string;
   store?: Store;
   product?: Product;
+  package_box?: PackageBox | null;
   shop_product_variants?: ShopProductVariant[];
   isEditable?: boolean;
   variant_count?: number;
   price_range?: string | null;
+}
+
+export interface PackageBox {
+  id: string;
+  name: string;
+  length_cm: string | null;
+  width_cm: string | null;
+  height_cm: string | null;
+  weight_kg: string | null;
+  brand_id: string | null;
+  company_id: string;
+  is_active: boolean;
+  remark: string | null;
+  created_at: string;
+  updated_at: string;
+  brand?: { id: string; name: string } | null;
 }
 
 export interface Currency {

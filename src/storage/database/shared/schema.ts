@@ -204,6 +204,26 @@ export const products = pgTable("products", {
   index("products_category_idx").on(table.category),
 ]);
 
+// 包装盒管理
+export const packageBoxes = pgTable("package_boxes", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 200 }).notNull(),
+  length_cm: numeric("length_cm", { precision: 10, scale: 2 }),
+  width_cm: numeric("width_cm", { precision: 10, scale: 2 }),
+  height_cm: numeric("height_cm", { precision: 10, scale: 2 }),
+  weight_kg: numeric("weight_kg", { precision: 10, scale: 3 }),
+  brand_id: varchar("brand_id", { length: 36 }), // nullable = no brand
+  company_id: varchar("company_id", { length: 36 }).notNull(),
+  is_active: boolean("is_active").default(true).notNull(),
+  remark: text("remark"),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("package_boxes_company_id_idx").on(table.company_id),
+  index("package_boxes_brand_id_idx").on(table.brand_id),
+  index("package_boxes_is_active_idx").on(table.is_active),
+]);
+
 // 店铺产品关联
 export const storeProducts = pgTable("store_products", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
@@ -216,6 +236,7 @@ export const storeProducts = pgTable("store_products", {
   compare_at_price: numeric("compare_at_price", { precision: 12, scale: 2 }),
   currency: varchar("currency", { length: 10 }).default("USD").notNull(),
   status: varchar("status", { length: 20 }).default("pending").notNull(), // pending | listed | unlisted | error
+  package_box_id: varchar("package_box_id", { length: 36 }), // 关联包装盒
   last_sync_at: timestamp("last_sync_at", { withTimezone: true }),
   sync_error: text("sync_error"),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -225,6 +246,7 @@ export const storeProducts = pgTable("store_products", {
   index("store_products_store_id_idx").on(table.store_id),
   index("store_products_product_id_idx").on(table.product_id),
   index("store_products_status_idx").on(table.status),
+  index("store_products_package_box_id_idx").on(table.package_box_id),
 ]);
 
 // 产品规格
