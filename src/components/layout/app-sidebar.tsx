@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Building2, ShieldCheck, Users, Box } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +50,16 @@ const navGroups: NavGroup[] = [
     title: '发货中心',
     items: [
       { title: 'FBA 发货', href: '/fba-shipments', icon: Truck },
+    ],
+  },
+  {
+    title: '系统管理',
+    items: [
+      { title: '公司主体', href: '/system/companies', icon: Building2 },
+      { title: '品牌管理', href: '/system/brands', icon: ShieldCheck },
+      { title: '用户管理', href: '/system/users', icon: Users },
+      { title: '角色权限', href: '/system/roles', icon: KeyRound },
+      { title: '包装盒管理', href: '/system/package-boxes', icon: Box },
     ],
   },
 ];
@@ -151,20 +161,6 @@ export function AppSidebar() {
         ))}
       </nav>
       <div className="border-t border-sidebar-border">
-        {hasAccess('/system/companies') && (
-        <Link
-          href="/system/companies"
-          className={cn(
-            'flex items-center gap-3 px-6 py-2.5 text-sm transition-all',
-            pathname.startsWith('/system')
-              ? 'bg-primary/10 text-primary font-medium'
-              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-          )}
-        >
-          <Settings className="h-4 w-4 shrink-0" />
-          <span>系统管理</span>
-        </Link>
-        )}
         <div className="border-t border-sidebar-border px-4 py-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
