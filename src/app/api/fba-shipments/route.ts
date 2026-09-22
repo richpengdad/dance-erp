@@ -157,7 +157,7 @@ export async function POST(request: NextRequest) {
         suggested_qty: parseInt(String(mapped.suggested_qty || '0'), 10) || 0,
         actual_qty: actualQty,
         units_per_box: parseInt(String(mapped.units_per_box || '0'), 10) || 0,
-        total_qty: parseInt(String(mapped.total_qty || '0'), 10) || 0,
+        total_qty: parseInt(String(mapped.total_qty || '0'), 10) || actualQty,
         package_type: mapped.package_type ? String(mapped.package_type).trim() : null,
         original_sku: originalSku,
         sort_order: sortOrder,

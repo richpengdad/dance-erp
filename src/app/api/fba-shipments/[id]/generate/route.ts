@@ -125,7 +125,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         String(it.merchant_sku || ''),
         String(it.product_name || ''),
         Number(it.units_per_box) || 0,
-        Number(it.total_qty) || 0,
+        Number(it.total_qty) || Number(it.actual_qty) || 0,
         String(it.package_type || ''),
       ]);
     }
