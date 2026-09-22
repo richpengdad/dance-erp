@@ -64,6 +64,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     currencies: '币种汇率',
     materials: '素材管理',
     pricing: '定价引擎',
+    'package-boxes': '包装盒管理',
     'fba-shipments': 'FBA发货',
     profile: '个人中心',
   };
