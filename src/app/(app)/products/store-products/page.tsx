@@ -1,13 +1,14 @@
 'use client';
 
 import { useState, useEffect, useCallback, Fragment } from 'react';
-import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box } from 'lucide-react';
+import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box, HelpCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
+import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useApiList, apiCall } from '@/hooks/use-api';
 import { DataTable, Th, Td } from '@/components/layout/data-table';
 import type { StoreProduct, Store, Product, ProductVariant } from '@/lib/types';
@@ -482,7 +483,7 @@ export default function StoreProductsPage() {
         onPageChange={setPage}
         columns={<>
           <Th className="w-8"></Th>
-          <Th>店铺</Th><Th>产品</Th><Th>分类</Th><Th>包装盒</Th><Th>规格数</Th><Th>售价范围</Th><Th>状态</Th><Th className="text-right">操作</Th>
+          <Th>店铺</Th><Th>产品</Th><Th>分类</Th><Th>包装盒</Th><Th>规格数</Th><Th>售价范围 <TooltipProvider><Tooltip><TooltipTrigger asChild><span className="inline-flex items-center cursor-help"><HelpCircle className="w-3.5 h-3.5 text-muted-foreground" /></span></TooltipTrigger><TooltipContent className="max-w-xs"><p className="text-xs leading-relaxed">售价指在平台上架商品的价格。平台活动导致价格下降不考虑在内；如手动调价请同步更改；全托管模式下代表供货价。</p></TooltipContent></Tooltip></TooltipProvider></Th><Th>状态</Th><Th className="text-right">操作</Th>
         </>}
       >
         {data.map((sp) => {
@@ -541,7 +542,6 @@ export default function StoreProductsPage() {
                           <span className="text-muted-foreground">{v.product_variant?.name || '-'}</span>
                           {v.shop_sku && <span className="text-muted-foreground">店铺SKU: {v.shop_sku}</span>}
                           <span className="font-mono">{v.sale_price ? `${sp.currency} ${v.sale_price}` : '-'}</span>
-                          {v.original_price && <span className="text-muted-foreground line-through">{sp.currency} {v.original_price}</span>}
                           <span className={`rounded px-1.5 py-0.5 text-[10px] ${statusLabels[v.status]?.color}`}>{statusLabels[v.status]?.text}</span>
                         </div>
                       ))}
@@ -631,11 +631,6 @@ export default function StoreProductsPage() {
                       <Input value={batchSalePrice} onChange={(e) => setBatchSalePrice(e.target.value)} type="number" placeholder="0.00" className="h-8" />
                     </div>
                     <Button variant="outline" size="sm" onClick={() => applyBatchPrice('sale_price', batchSalePrice)}>填充</Button>
-                    <div className="flex-1 space-y-1">
-                      <Label className="text-xs">批量填充原价 ({listStoreCurrency})</Label>
-                      <Input value={batchOriginalPrice} onChange={(e) => setBatchOriginalPrice(e.target.value)} type="number" placeholder="0.00" className="h-8" />
-                    </div>
-                    <Button variant="outline" size="sm" onClick={() => applyBatchPrice('original_price', batchOriginalPrice)}>填充</Button>
                   </div>
                   {/* Variant list */}
                   <div className="max-h-64 space-y-1 overflow-auto rounded-lg border p-2">
@@ -653,10 +648,6 @@ export default function StoreProductsPage() {
                               <Input value={form.shop_sku} onChange={(e) => updateVariantField(v.id, 'shop_sku', e.target.value)} placeholder="店铺SKU" className="h-8 text-xs" />
                               <div className="flex items-center gap-1">
                                 <Input value={form.sale_price} onChange={(e) => updateVariantField(v.id, 'sale_price', e.target.value)} type="number" placeholder="售价" className="h-8 text-xs" />
-                                <span className="shrink-0 font-mono text-xs text-muted-foreground">{listStoreCurrency}</span>
-                              </div>
-                              <div className="flex items-center gap-1">
-                                <Input value={form.original_price} onChange={(e) => updateVariantField(v.id, 'original_price', e.target.value)} type="number" placeholder="原价" className="h-8 text-xs" />
                                 <span className="shrink-0 font-mono text-xs text-muted-foreground">{listStoreCurrency}</span>
                               </div>
                             </div>
@@ -727,14 +718,10 @@ export default function StoreProductsPage() {
                         <option value="unlisted">已下架</option>
                       </select>
                     </div>
-                    <div className="mt-2 grid grid-cols-3 gap-2">
+                    <div className="mt-2 grid grid-cols-2 gap-2">
                       <Input value={v.shop_sku || ''} onChange={(e) => { const ns = [...editVariants]; ns[idx] = { ...ns[idx], shop_sku: e.target.value }; setEditVariants(ns); }} placeholder="店铺SKU" className="h-8 text-xs" />
                       <div className="flex items-center gap-1">
                         <Input value={v.sale_price || ''} onChange={(e) => { const ns = [...editVariants]; ns[idx] = { ...ns[idx], sale_price: e.target.value }; setEditVariants(ns); }} type="number" placeholder="售价" className="h-8 text-xs" />
-                        <span className="shrink-0 font-mono text-xs text-muted-foreground">{editItem?.currency || 'USD'}</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Input value={v.original_price || ''} onChange={(e) => { const ns = [...editVariants]; ns[idx] = { ...ns[idx], original_price: e.target.value }; setEditVariants(ns); }} type="number" placeholder="原价" className="h-8 text-xs" />
                         <span className="shrink-0 font-mono text-xs text-muted-foreground">{editItem?.currency || 'USD'}</span>
                       </div>
                     </div>
