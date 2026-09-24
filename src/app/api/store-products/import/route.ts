@@ -7,12 +7,14 @@ interface ImportRow {
   rowIndex: number;
   shopSku: string;
   midSku: string;
+  salePrice: number | null;
 }
 
 interface UnmatchedRow {
   rowIndex: number;
   shopSku: string;
   midSku: string;
+  salePrice: number | null;
   reason: string;
 }
 
@@ -49,15 +51,20 @@ export async function POST(request: NextRequest) {
     const rows: ImportRow[] = [];
     rawRows.forEach((raw, idx) => {
       const shopSku = String(
-        raw['店铺SKU'] || raw['店铺SKU'.trim()] || raw['shopSku'] || raw['Shop SKU'] || raw['ShopSKU'] || raw['店铺sku'] || ''
+        raw['销售平台SKU'] || raw['店铺SKU'] || raw['店铺SKU'.trim()] || raw['shopSku'] || raw['Shop SKU'] || raw['ShopSKU'] || raw['店铺sku'] || raw['销售平台sku'] || ''
       ).trim();
       const midSku = String(
-        raw['中台SKU'] || raw['中台sku'] || raw['midSku'] || raw['Mid SKU'] || raw['MidSKU'] || raw['中台 SKU'] || ''
+        raw['数据中台SKU'] || raw['中台SKU'] || raw['中台sku'] || raw['midSku'] || raw['Mid SKU'] || raw['MidSKU'] || raw['中台 SKU'] || raw['数据中台sku'] || ''
       ).trim();
+      const salePriceRaw = String(
+        raw['销售价'] || raw['售价'] || raw['sale_price'] || raw['SalePrice'] || raw['sale price'] || ''
+      ).trim();
+      const salePrice = salePriceRaw ? Number(salePriceRaw) : null;
+      const validPrice = salePrice !== null && !isNaN(salePrice) && salePrice >= 0 ? salePrice : null;
 
       if (!midSku) return; // Skip rows without 中台SKU
 
-      rows.push({ rowIndex: idx + 2, shopSku, midSku }); // +2 because row 1 is header, row 2 is first data
+      rows.push({ rowIndex: idx + 2, shopSku, midSku, salePrice: validPrice }); // +2 because row 1 is header, row 2 is first data
     });
 
     if (rows.length === 0) return fail('Excel 中没有有效的数据行（需要"中台SKU"列）');
@@ -87,7 +94,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Step 3: Group by product_id for batch shop_products lookup
-    const productVariants = new Map<string, { variantId: string; midSku: string; shopSku: string }>();
+    const productVariants = new Map<string, { variantId: string; midSku: string; shopSku: string; salePrice: number | null }>();
     const unmatchedRows: UnmatchedRow[] = [];
     let unmatchedCount = 0;
 
@@ -99,6 +106,7 @@ export async function POST(request: NextRequest) {
           rowIndex: row.rowIndex,
           shopSku: row.shopSku,
           midSku,
+          salePrice: row.salePrice,
           reason: '中台SKU不存在',
         });
         continue;
@@ -107,6 +115,7 @@ export async function POST(request: NextRequest) {
         variantId: variant.id,
         midSku,
         shopSku: row.shopSku,
+        salePrice: row.salePrice,
       });
     }
 
@@ -170,8 +179,9 @@ export async function POST(request: NextRequest) {
 
     // Step 7: Create or update shop_product_variants
     let variantCount = 0;
+    let priceUpdatedCount = 0;
     const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; status: string }[] = [];
-    const toUpdate: { id: string; shop_sku: string | null; status: string }[] = [];
+    const toUpdate: { id: string; shop_sku: string | null; sale_price?: number; status: string }[] = [];
 
     for (const [midSku, info] of productVariants) {
       const variant = variantMap.get(midSku);
@@ -184,18 +194,28 @@ export async function POST(request: NextRequest) {
       const existingSpvId = existingSpvMap.get(key);
 
       if (existingSpvId) {
-        // Update shop_sku and status to listed
-        toUpdate.push({ id: existingSpvId, shop_sku: info.shopSku || null, status: 'listed' });
+        // Update shop_sku, status to listed, and sale_price if provided
+        const updateItem: { id: string; shop_sku: string | null; sale_price?: number; status: string } = {
+          id: existingSpvId,
+          shop_sku: info.shopSku || null,
+          status: 'listed',
+        };
+        if (info.salePrice !== null) {
+          updateItem.sale_price = info.salePrice;
+          priceUpdatedCount++;
+        }
+        toUpdate.push(updateItem);
       } else {
         // Create new
         toInsert.push({
           store_product_id: shopProductId,
           product_variant_id: variant.id,
           shop_sku: info.shopSku || null,
-          sale_price: 0,
+          sale_price: info.salePrice ?? 0,
           original_price: null,
           status: 'listed',
         });
+        if (info.salePrice !== null) priceUpdatedCount++;
       }
       variantCount++;
     }
@@ -211,9 +231,11 @@ export async function POST(request: NextRequest) {
 
     // Batch update
     for (const item of toUpdate) {
+      const updateData: Record<string, unknown> = { shop_sku: item.shop_sku, status: item.status };
+      if (item.sale_price !== undefined) updateData.sale_price = item.sale_price;
       const { error: updateError } = await client
         .from('shop_product_variants')
-        .update({ shop_sku: item.shop_sku, status: item.status })
+        .update(updateData)
         .eq('id', item.id);
       if (updateError) throw new Error(`更新店铺规格失败: ${updateError.message}`);
     }
@@ -222,6 +244,7 @@ export async function POST(request: NextRequest) {
       storeName: store.name,
       productCount: productIds.size,
       variantCount,
+      priceUpdatedCount,
       unmatchedCount,
       duplicateCount,
       unmatchedRows,

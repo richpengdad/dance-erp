@@ -289,11 +289,11 @@ export default function StoreProductsPage() {
 
   const downloadImportTemplate = () => {
     const ws = XLSX.utils.aoa_to_sheet([
-      ['店铺SKU', '中台SKU'],
-      ['k11-001', 'BL-LEO-BLK-S'],
-      ['k11-002', 'BL-LEO-BLK-M'],
+      ['销售平台SKU', '数据中台SKU', '销售价'],
+      ['k11-001', 'BL-LEO-BLK-S', '12.99'],
+      ['k11-002', 'BL-LEO-BLK-M', ''],
     ]);
-    ws['!cols'] = [{ wch: 20 }, { wch: 20 }];
+    ws['!cols'] = [{ wch: 20 }, { wch: 20 }, { wch: 12 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, '导入模板');
     XLSX.writeFile(wb, 'store_product_import_template.xlsx');
