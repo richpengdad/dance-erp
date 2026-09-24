@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (shipError) throw new Error(shipError.message);
+    if (!shipment) throw new Error('创建发货计划失败');
 
     // 解析 Excel
     const buffer = await file.arrayBuffer();
@@ -273,6 +274,23 @@ export async function POST(request: NextRequest) {
       .from('fba_shipments')
       .update({ total_items: totalItems })
       .eq('id', shipment.id);
+
+    // 创建待办：FBA 货件待装箱
+    try {
+      const { createTodo } = await import('@/lib/todo-service');
+      await createTodo({
+        userId: createdBy || 'u-admin',
+        type: 'fba_boxing',
+        title: `FBA 货件 ${shipmentNo} 待完成装箱`,
+        subtitle: `共 ${items.length} 条明细，${totalItems} 件商品`,
+        priority: 'medium',
+        actionType: 'link',
+        linkUrl: `/fba-shipments/${shipment.id}`,
+        context: { shipment_id: shipment.id, shipment_no: shipmentNo, store_name: store.name },
+        sourceType: 'fba_shipment',
+        sourceId: shipment.id,
+      });
+    } catch { /* todo creation failure should not block main flow */ }
 
     return ok({
       id: shipment.id,

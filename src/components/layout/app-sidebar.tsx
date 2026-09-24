@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, CheckSquare, Bell } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -50,6 +50,13 @@ const navGroups: NavGroup[] = [
     title: '发货中心',
     items: [
       { title: 'FBA 发货', href: '/fba-shipments', icon: Truck },
+    ],
+  },
+  {
+    title: '待办与提醒',
+    items: [
+      { title: '待办事项', href: '/todos', icon: CheckSquare },
+      { title: '提醒中心', href: '/reminders', icon: Bell },
     ],
   },
 ];

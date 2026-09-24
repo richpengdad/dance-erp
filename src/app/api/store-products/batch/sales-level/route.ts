@@ -23,7 +23,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const client = getSupabaseClient();
-    const userId = await getCurrentUserId(request);
+    const userId = getCurrentUserId(request);
     if (!userId) {
       return fail('未登录', 401);
     }

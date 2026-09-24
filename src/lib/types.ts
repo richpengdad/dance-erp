@@ -381,6 +381,73 @@ export interface FbaShipmentBox {
   updated_at: string;
 }
 
+// ==================== 待办与提醒 ====================
+
+export interface Todo {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  subtitle: string | null;
+  priority: 'high' | 'medium' | 'low';
+  status: 'pending' | 'completed' | 'ignored';
+  action_type: 'confirm' | 'link' | 'form';
+  link_url: string | null;
+  form_fields: { fields: TodoField[]; submit_hint?: string } | null;
+  context: Record<string, unknown> | null;
+  due_at: string | null;
+  source_type: string | null;
+  source_id: string | null;
+  action_result: Record<string, unknown> | null;
+  completed_by: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface TodoField {
+  name: string;
+  label: string;
+  type: 'text' | 'number' | 'select';
+  required: boolean;
+  options?: string[];
+}
+
+export interface Reminder {
+  id: string;
+  user_id: string;
+  type: string;
+  title: string;
+  content: string | null;
+  link_url: string | null;
+  source_type: string | null;
+  source_id: string | null;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface WorkbenchSummary {
+  todo_count: number;
+  reminder_unread_count: number;
+  todos: Todo[];
+  reminders: Reminder[];
+  active_shipments: Array<{
+    id: string;
+    shipment_no: string;
+    status: string;
+    total_boxes: number;
+    created_at: string;
+    shop?: { name: string } | null;
+  }>;
+  quick_stats: {
+    active_stores: number;
+    active_products: number;
+    week_shipments: number;
+    pending_mapping_skus: number;
+  };
+}
+
 // ==================== API Response Types ====================
 
 export interface ApiResponse<T = unknown> {

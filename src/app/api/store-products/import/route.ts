@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId } from '@/lib/auth';
 import * as XLSX from 'xlsx';
 
 interface ImportRow {
@@ -241,6 +242,45 @@ export async function POST(request: NextRequest) {
         .eq('id', item.id);
       if (updateError) throw new Error(`更新店铺规格失败: ${updateError.message}`);
     }
+
+    // ── 待办/提醒触发点 ──
+    const operatorId = getCurrentUserId(request) || 'u-admin';
+
+    // 1. 导入完成提醒
+    try {
+      const { createReminder, createTodo } = await import('@/lib/todo-service');
+      await createReminder({
+        userId: operatorId,
+        type: 'info',
+        title: `店铺产品导入完成 — ${store.name}`,
+        content: `成功导入 ${productIds.size} 个产品，${variantCount} 条规格${priceUpdatedCount > 0 ? `，更新 ${priceUpdatedCount} 条售价` : ''}${unmatchedCount > 0 ? `，${unmatchedCount} 条未匹配` : ''}${duplicateCount > 0 ? `，${duplicateCount} 条重复已去重` : ''}。`,
+        sourceType: 'store_product_import',
+        sourceId: `import-${shopId}-${Date.now()}`,
+      });
+
+      // 2. 未匹配 SKU 待办
+      if (unmatchedCount > 0 && unmatchedRows.length > 0) {
+        await createTodo({
+          userId: operatorId,
+          type: 'import_unmatched',
+          title: `处理未匹配 SKU（${store.name}）`,
+          subtitle: `${unmatchedCount} 条 SKU 无法匹配中台产品`,
+          priority: 'medium',
+          actionType: 'form',
+          linkUrl: `/products/store-products?store=${shopId}`,
+          formFields: {
+            fields: [
+              { name: 'action', label: '处理方式', type: 'select', required: true, options: ['已在平台补录', 'SKU有误已修正', '暂不处理'] },
+              { name: 'remark', label: '备注', type: 'text', required: false },
+            ],
+            submit_hint: '提交后该待办将标记为已处理',
+          },
+          context: { shop_id: shopId, unmatched_count: unmatchedCount },
+          sourceType: 'store_product_import',
+          sourceId: `unmatched-${shopId}-${Date.now()}`,
+        });
+      }
+    } catch { /* todo/reminder failure should not block import */ }
 
     return ok({
       storeName: store.name,

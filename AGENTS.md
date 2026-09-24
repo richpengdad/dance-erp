@@ -30,10 +30,13 @@
 ├── src/
 │   ├── app/
 │   │   ├── (app)/           # 应用页面（带 Sidebar 布局）
-│   │   │   ├── dashboard/   # 工作台
-│   │   │   ├── system/      # 系统管理（公司/品牌/用户/角色）
+│   │   │   ├── dashboard/   # 工作台（以"我的事"为中心）
+│   │   │   ├── system/      # 系统管理（公司/品牌/用户/角色/包装盒）
 │   │   │   ├── platform/    # 平台店铺管理
-│   │   │   └── products/    # 产品中心
+│   │   │   ├── products/    # 产品中心
+│   │   │   ├── fba-shipments/ # FBA 发货管理
+│   │   │   ├── todos/       # 待办列表页
+│   │   │   └── reminders/   # 提醒列表页
 │   │   └── api/             # API 路由
 │   │       ├── companies/   # 公司主体 CRUD
 │   │       ├── brands/      # 品牌 CRUD
@@ -47,16 +50,25 @@
 │   │       ├── currencies/  # 币种 CRUD
 │   │       ├── exchange-rates/ # 汇率 CRUD + 导入
 │   │       ├── materials/   # 素材 CRUD
-│   │       └── pricing-rules/ # 定价规则 + 模拟 + 应用
+│   │       ├── pricing-rules/ # 定价规则 + 模拟 + 应用
+│   │       ├── package-boxes/ # 包装盒 CRUD
+│   │       ├── todos/        # 待办 CRUD + 完成/忽略
+│   │       ├── reminders/    # 提醒 CRUD + 已读
+│   │       ├── workbench/    # 工作台汇总
+│   │       └── system/checks/ # 系统巡检
 │   ├── components/
 │   │   ├── ui/              # shadcn/ui 组件
-│   │   └── layout/          # 布局组件 (AppLayout/AppSidebar/DataTable)
+│   │   └── layout/          # 布局组件 (AppLayout/AppSidebar/DataTable/FloatingDock/TodoActionDialog)
 │   ├── hooks/
 │   │   └── use-api.ts       # 数据请求 Hook
 │   ├── lib/
 │   │   ├── types.ts         # 全局类型定义
 │   │   ├── api.ts           # API 响应工具
-│   │   └── utils.ts         # 通用工具
+│   │   ├── utils.ts         # 通用工具 (cn, formatDateTime)
+│   │   ├── auth.ts          # 认证工具 (getCurrentUserId, getUserStoreIds)
+│   │   ├── todo-service.ts  # 待办/提醒服务层 (createTodo, completeTodosBySource, createReminder)
+│   │   ├── fba-utils.ts     # FBA 工具 (generateShipmentNo)
+│   │   └── mid-platform-auth.ts # 数据中台 OAuth2 认证
 │   └── storage/
 │       └── database/
 │           ├── shared/schema.ts      # 数据库 Schema
@@ -89,6 +101,9 @@
 | materials | 素材 | 中台同步 + 本地覆盖 |
 | pricing_rules | 定价规则 | 4种类型: cost_plus/fixed_margin/tiered/competitor |
 | price_simulations | 价格模拟 | 模拟结果 + 批量应用 |
+| package_boxes | 包装盒 | 品牌+尺寸管理, store_products 关联 |
+| todos | 待办 | user_id, form/confirm/link 类型, source 幂等+自动完成 |
+| reminders | 提醒 | user_id, source 去重, 已读管理 |
 
 ## 包管理规范
 

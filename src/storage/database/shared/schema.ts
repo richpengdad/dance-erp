@@ -475,3 +475,48 @@ export const fbaShipmentBoxes = pgTable("fba_shipment_boxes", {
 }, (table) => [
   index("fba_shipment_boxes_shipment_id_idx").on(table.shipment_id),
 ]);
+
+// ==================== 待办与提醒 ====================
+export const todos = pgTable("todos", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  user_id: varchar("user_id", { length: 36 }).notNull(),
+  type: varchar("type", { length: 50 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  subtitle: varchar("subtitle", { length: 500 }),
+  priority: varchar("priority", { length: 10 }).default("medium").notNull(),
+  status: varchar("status", { length: 20 }).default("pending").notNull(),
+  action_type: varchar("action_type", { length: 20 }).notNull(),
+  link_url: varchar("link_url", { length: 500 }),
+  form_fields: jsonb("form_fields"),
+  context: jsonb("context"),
+  due_at: timestamp("due_at", { withTimezone: true }),
+  source_type: varchar("source_type", { length: 50 }),
+  source_id: varchar("source_id", { length: 36 }),
+  action_result: jsonb("action_result"),
+  completed_by: varchar("completed_by", { length: 36 }),
+  completed_at: timestamp("completed_at", { withTimezone: true }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("todos_user_status_idx").on(table.user_id, table.status),
+  index("todos_user_created_idx").on(table.user_id, table.created_at),
+  index("todos_type_idx").on(table.type),
+  index("todos_source_idx").on(table.source_type, table.source_id),
+]);
+
+export const reminders = pgTable("reminders", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  user_id: varchar("user_id", { length: 36 }).notNull(),
+  type: varchar("type", { length: 50 }).notNull(),
+  title: varchar("title", { length: 300 }).notNull(),
+  content: text("content"),
+  link_url: varchar("link_url", { length: 500 }),
+  source_type: varchar("source_type", { length: 50 }),
+  source_id: varchar("source_id", { length: 36 }),
+  is_read: boolean("is_read").default(false).notNull(),
+  read_at: timestamp("read_at", { withTimezone: true }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("reminders_user_read_idx").on(table.user_id, table.is_read, table.created_at),
+  index("reminders_source_idx").on(table.source_type, table.source_id),
+]);

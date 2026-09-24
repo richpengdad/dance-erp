@@ -294,6 +294,21 @@ export async function POST() {
 
     const result = await syncProductsFromMidPlatform();
 
+    // 同步失败提醒
+    if (result.failed > 0) {
+      try {
+        const { createReminder } = await import('@/lib/todo-service');
+        await createReminder({
+          userId: 'u-admin',
+          type: 'warning',
+          title: `数据中台同步部分失败`,
+          content: `同步完成：成功 ${result.synced} 条，失败 ${result.failed} 条，标记删除 ${result.marked_deleted} 条。请检查同步日志了解失败详情。`,
+          sourceType: 'product_sync',
+          sourceId: `sync-${result.sync_log_id || Date.now()}`,
+        });
+      } catch { /* reminder failure should not block sync */ }
+    }
+
     return ok(result, `同步完成：更新/新增 ${result.synced} 条，失败 ${result.failed} 条，标记删除 ${result.marked_deleted} 条`);
   } catch (e) {
     const msg = (e as Error).message;

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { AppSidebar } from './app-sidebar';
+import { FloatingDock } from './floating-dock';
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -66,6 +67,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     pricing: '定价引擎',
     'package-boxes': '包装盒管理',
     'fba-shipments': 'FBA发货',
+    todos: '待办',
+    reminders: '提醒',
     profile: '个人中心',
   };
 
@@ -139,6 +142,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <FloatingDock />
     </div>
   );
 }
