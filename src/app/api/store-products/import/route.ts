@@ -171,7 +171,7 @@ export async function POST(request: NextRequest) {
     // Step 7: Create or update shop_product_variants
     let variantCount = 0;
     const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; status: string }[] = [];
-    const toUpdate: { id: string; shop_sku: string | null }[] = [];
+    const toUpdate: { id: string; shop_sku: string | null; status: string }[] = [];
 
     for (const [midSku, info] of productVariants) {
       const variant = variantMap.get(midSku);
@@ -184,8 +184,8 @@ export async function POST(request: NextRequest) {
       const existingSpvId = existingSpvMap.get(key);
 
       if (existingSpvId) {
-        // Update shop_sku
-        toUpdate.push({ id: existingSpvId, shop_sku: info.shopSku || null });
+        // Update shop_sku and status to listed
+        toUpdate.push({ id: existingSpvId, shop_sku: info.shopSku || null, status: 'listed' });
       } else {
         // Create new
         toInsert.push({
@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
           shop_sku: info.shopSku || null,
           sale_price: 0,
           original_price: null,
-          status: 'active',
+          status: 'listed',
         });
       }
       variantCount++;
@@ -213,7 +213,7 @@ export async function POST(request: NextRequest) {
     for (const item of toUpdate) {
       const { error: updateError } = await client
         .from('shop_product_variants')
-        .update({ shop_sku: item.shop_sku })
+        .update({ shop_sku: item.shop_sku, status: item.status })
         .eq('id', item.id);
       if (updateError) throw new Error(`更新店铺规格失败: ${updateError.message}`);
     }
