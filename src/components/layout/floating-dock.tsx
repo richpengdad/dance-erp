@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, ListTodo, Settings } from 'lucide-react';
+import { Bell, ListTodo } from 'lucide-react';
 
 interface SummaryData {
   todo_count: number;
@@ -84,15 +84,6 @@ export function FloatingDock() {
         {summary.reminder_unread_count > 0 && (
           <span className="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-destructive" />
         )}
-      </button>
-
-      {/* 系统设置 */}
-      <button
-        onClick={() => router.push('/system')}
-        className="h-10 w-10 rounded-full flex items-center justify-center text-muted-foreground transition-all duration-200 hover:text-foreground/80 active:scale-95"
-        title="系统管理"
-      >
-        <Settings className="h-5 w-5" />
       </button>
     </div>
   );

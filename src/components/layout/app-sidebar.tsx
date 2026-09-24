@@ -162,8 +162,10 @@ export function AppSidebar() {
           <Link
             href="/system/companies"
             className={cn(
-              'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all hover:bg-sidebar-accent',
-              pathname.startsWith('/system') ? 'bg-sidebar-accent text-foreground' : 'text-sidebar-foreground/70'
+              'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all',
+              pathname.startsWith('/system')
+                ? 'bg-primary text-primary-foreground'
+                : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
             )}
           >
             <Cog className="h-4 w-4" />
