@@ -455,7 +455,7 @@ export default function StoreProductsPage() {
       } else {
         alert(res.error || '更新失败');
       }
-    } catch { alert('更新失败'); }
+    } catch (e) { alert('更新失败: ' + (e instanceof Error ? e.message : String(e))); }
   };
 
   const handleSaveSalesLevel = async () => {
@@ -469,9 +469,10 @@ export default function StoreProductsPage() {
         setSalesLevelOpen(false);
         refresh();
       } else {
-        alert(res.error || '更新失败');
+        const errMsg = typeof res.error === 'string' ? res.error : JSON.stringify(res.error);
+        alert(errMsg || '更新失败');
       }
-    } catch { alert('更新失败'); }
+    } catch (e) { alert('更新失败: ' + (e instanceof Error ? e.message : String(e))); }
   };
 
   const handleBatchSaveSalesLevel = async () => {

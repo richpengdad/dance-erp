@@ -79,7 +79,7 @@ export async function PUT(request: NextRequest) {
       '销售等级更新成功'
     );
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    const msg = e instanceof Error ? e.message : (e as { message?: string })?.message || JSON.stringify(e);
     return fail(`更新失败: ${msg}`, 500);
   }
 }
