@@ -237,6 +237,7 @@ export const storeProducts = pgTable("store_products", {
   currency: varchar("currency", { length: 10 }).default("USD").notNull(),
   status: varchar("status", { length: 20 }).default("pending").notNull(), // pending | listed | unlisted | error
   package_box_id: varchar("package_box_id", { length: 36 }), // 关联包装盒
+  sales_level: varchar("sales_level", { length: 20 }).default("平销").notNull(), // 爆款|热销|平销|低销|滞销|清仓
   last_sync_at: timestamp("last_sync_at", { withTimezone: true }),
   sync_error: text("sync_error"),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -272,6 +273,7 @@ export const shopProductVariants = pgTable("shop_product_variants", {
   sale_price: numeric("sale_price", { precision: 12, scale: 2 }),
   original_price: numeric("original_price", { precision: 12, scale: 2 }),
   status: varchar("status", { length: 20 }).default("pending").notNull(),
+  sales_level: varchar("sales_level", { length: 20 }).default("平销").notNull(), // 爆款|热销|平销|低销|滞销|清仓
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [

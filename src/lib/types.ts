@@ -164,6 +164,7 @@ export interface ShopProductVariant {
   sale_price: string | null;
   original_price: string | null;
   status: 'pending' | 'listed' | 'unlisted';
+  sales_level: string;
   created_at: string;
   updated_at: string;
   product_variant?: ProductVariant;
@@ -181,6 +182,7 @@ export interface StoreProduct {
   currency: string;
   status: 'pending' | 'listed' | 'unlisted' | 'error';
   package_box_id: string | null;
+  sales_level: string;
   last_sync_at: string | null;
   sync_error: string | null;
   created_at: string;

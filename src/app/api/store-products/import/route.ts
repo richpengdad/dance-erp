@@ -150,6 +150,7 @@ export async function POST(request: NextRequest) {
         store_id: shopId,
         product_id: pid,
         status: 'listed',
+        sales_level: '平销',
       }));
       const { data: created, error: createError } = await client
         .from('store_products')
@@ -180,7 +181,7 @@ export async function POST(request: NextRequest) {
     // Step 7: Create or update shop_product_variants
     let variantCount = 0;
     let priceUpdatedCount = 0;
-    const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; status: string }[] = [];
+    const toInsert: { store_product_id: string; product_variant_id: string; shop_sku: string | null; sale_price: number; original_price: null; status: string; sales_level: string }[] = [];
     const toUpdate: { id: string; shop_sku: string | null; sale_price?: number; status: string }[] = [];
 
     for (const [midSku, info] of productVariants) {
@@ -214,6 +215,7 @@ export async function POST(request: NextRequest) {
           sale_price: info.salePrice ?? 0,
           original_price: null,
           status: 'listed',
+          sales_level: '平销',
         });
         if (info.salePrice !== null) priceUpdatedCount++;
       }

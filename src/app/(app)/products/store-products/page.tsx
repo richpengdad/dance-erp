@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback, Fragment } from 'react';
-import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box, HelpCircle } from 'lucide-react';
+import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box, HelpCircle, TrendingUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import { Tooltip, TooltipProvider, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useApiList, apiCall } from '@/hooks/use-api';
@@ -20,6 +20,20 @@ const statusLabels: Record<string, { text: string; color: string }> = {
   unlisted: { text: '已下架', color: 'bg-amber-100 text-amber-700' },
   error: { text: '异常', color: 'bg-red-100 text-red-700' },
 };
+
+const salesLevels = ['爆款', '热销', '平销', '低销', '滞销', '清仓'];
+const salesLevelStyles: Record<string, string> = {
+  '爆款': 'bg-red-100 text-red-700 border-red-200',
+  '热销': 'bg-orange-100 text-orange-700 border-orange-200',
+  '平销': 'bg-blue-100 text-blue-700 border-blue-200',
+  '低销': 'bg-gray-100 text-gray-600 border-gray-200',
+  '滞销': 'bg-yellow-100 text-yellow-700 border-yellow-200',
+  '清仓': 'bg-purple-100 text-purple-700 border-purple-200',
+};
+
+function SalesLevelBadge({ level }: { level: string }) {
+  return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${salesLevelStyles[level] || salesLevelStyles['平销']}`}>{level}</span>;
+}
 
 interface VariantRow {
   product_variant_id: string;
@@ -91,6 +105,17 @@ export default function StoreProductsPage() {
   const [batchPkgCategories, setBatchPkgCategories] = useState<string[]>([]);
   const [batchPkgBoxId, setBatchPkgBoxId] = useState('');
   const [batchPkgSaving, setBatchPkgSaving] = useState(false);
+
+  // Sales Level state
+  const [salesLevelOpen, setSalesLevelOpen] = useState(false);
+  const [salesLevelTarget, setSalesLevelTarget] = useState<{ productId: string; productName: string } | null>(null);
+  const [salesLevelValue, setSalesLevelValue] = useState('平销');
+  const [salesLevelScope, setSalesLevelScope] = useState<'product' | 'variant'>('product');
+  const [batchSalesLevelOpen, setBatchSalesLevelOpen] = useState(false);
+  const [batchSalesLevelStoreIds, setBatchSalesLevelStoreIds] = useState<string[]>([]);
+  const [batchSalesLevelCategories, setBatchSalesLevelCategories] = useState<string[]>([]);
+  const [batchSalesLevelValue, setBatchSalesLevelValue] = useState('平销');
+  const [batchSalesLevelSaving, setBatchSalesLevelSaving] = useState(false);
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
 
   const storeIdsParam = storeFilter.length > 0 ? storeFilter.join(',') : undefined;
@@ -404,6 +429,81 @@ export default function StoreProductsPage() {
     setClearPreview(null);
   };
 
+  // Sales level handlers
+  const openSalesLevelDialog = (sp: StoreProduct) => {
+    setSalesLevelTarget({ productId: sp.id, productName: sp.product?.name || '' });
+    setSalesLevelValue(sp.sales_level || '平销');
+    setSalesLevelScope('product');
+    setSalesLevelOpen(true);
+  };
+
+  const openBatchSalesLevelDialog = () => {
+    setBatchSalesLevelStoreIds([]);
+    setBatchSalesLevelCategories([]);
+    setBatchSalesLevelValue('平销');
+    setBatchSalesLevelOpen(true);
+  };
+
+  const handleVariantSalesLevelChange = async (variantId: string, level: string) => {
+    try {
+      const res = await apiCall(`/api/store-products/batch/sales-level`, 'PUT', {
+        variant_ids: [variantId],
+        sales_level: level,
+      });
+      if (res.success) {
+        refresh();
+      } else {
+        alert(res.error || '更新失败');
+      }
+    } catch { alert('更新失败'); }
+  };
+
+  const handleSaveSalesLevel = async () => {
+    if (!salesLevelTarget) return;
+    try {
+      const res = await apiCall(`/api/store-products/batch/sales-level`, 'PUT', {
+        product_ids: [salesLevelTarget.productId],
+        sales_level: salesLevelValue,
+      });
+      if (res.success) {
+        setSalesLevelOpen(false);
+        refresh();
+      } else {
+        alert(res.error || '更新失败');
+      }
+    } catch { alert('更新失败'); }
+  };
+
+  const handleBatchSaveSalesLevel = async () => {
+    if (batchSalesLevelStoreIds.length === 0) { alert('请选择至少一个店铺'); return; }
+    setBatchSalesLevelSaving(true);
+    try {
+      const res = await apiCall<{ items: StoreProduct[] }>('/api/store-products', 'GET', {
+        page: 1, pageSize: 500,
+        store_id: batchSalesLevelStoreIds.join(','),
+        category: batchSalesLevelCategories.join(','),
+      });
+      if (!res.success || !res.data?.items?.length) {
+        alert('未找到匹配的店铺产品');
+        setBatchSalesLevelSaving(false);
+        return;
+      }
+      const productIds = res.data.items.map((sp) => sp.id);
+      const res2 = await apiCall('/api/store-products/batch/sales-level', 'PUT', {
+        product_ids: productIds,
+        sales_level: batchSalesLevelValue,
+      });
+      if (res2.success) {
+        alert('销售等级更新成功');
+        setBatchSalesLevelOpen(false);
+        refresh();
+      } else {
+        alert(res2.error || '更新失败');
+      }
+    } catch { alert('更新失败'); }
+    setBatchSalesLevelSaving(false);
+  };
+
   const handleClearStoreChange = async (storeId: string) => {
     setClearStoreId(storeId);
     if (storeId) {
@@ -445,6 +545,7 @@ export default function StoreProductsPage() {
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={openImportDialog}><FileSpreadsheet className="h-4 w-4 mr-1" />导入店铺产品</Button>
           <Button variant="outline" onClick={openBatchPkgDialog}><Box className="h-4 w-4 mr-1" />批量设置包装盒</Button>
+          <Button variant="outline" onClick={openBatchSalesLevelDialog}><TrendingUp className="h-4 w-4 mr-1" />批量调整销售等级</Button>
           <Button variant="outline" onClick={openClearDialog}><Trash2 className="h-4 w-4 mr-1" />批量清除</Button>
           <Button onClick={openListDialog}><Upload className="h-4 w-4 mr-1" />上架产品</Button>
         </div>
@@ -483,7 +584,7 @@ export default function StoreProductsPage() {
         onPageChange={setPage}
         columns={<>
           <Th className="w-8"></Th>
-          <Th>店铺</Th><Th>产品</Th><Th>分类</Th><Th>包装盒</Th><Th>规格数</Th><Th>售价范围 <TooltipProvider><Tooltip><TooltipTrigger asChild><span className="inline-flex items-center cursor-help"><HelpCircle className="w-3.5 h-3.5 text-muted-foreground" /></span></TooltipTrigger><TooltipContent className="max-w-xs"><p className="text-xs leading-relaxed">售价指在平台上架商品的价格。平台活动导致价格下降不考虑在内；如手动调价请同步更改；全托管模式下代表供货价。</p></TooltipContent></Tooltip></TooltipProvider></Th><Th>状态</Th><Th className="text-right">操作</Th>
+          <Th>店铺</Th><Th>产品</Th><Th>分类</Th><Th>包装盒</Th><Th>规格数</Th><Th>售价范围 <TooltipProvider><Tooltip><TooltipTrigger asChild><span className="inline-flex items-center cursor-help"><HelpCircle className="w-3.5 h-3.5 text-muted-foreground" /></span></TooltipTrigger><TooltipContent className="max-w-xs"><p className="text-xs leading-relaxed">售价指在平台上架商品的价格。平台活动导致价格下降不考虑在内；如手动调价请同步更改；全托管模式下代表供货价。</p></TooltipContent></Tooltip></TooltipProvider></Th><Th>状态</Th><Th>销售等级</Th><Th className="text-right">操作</Th>
         </>}
       >
         {data.map((sp) => {
@@ -519,11 +620,13 @@ export default function StoreProductsPage() {
                 </Td>
                 <Td className="font-mono text-sm">{sp.price_range || '-'}</Td>
                 <Td><span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusLabels[sp.status]?.color}`}>{statusLabels[sp.status]?.text}</span></Td>
+                <Td><SalesLevelBadge level={sp.sales_level || '平销'} /></Td>
                 <Td className="text-right">
                   <div className="flex items-center justify-end gap-1">
                     {sp.isEditable !== false && (
                       <>
                         <Button variant="ghost" size="sm" title="配置包装盒" onClick={() => openPkgDialog(sp)}><Box className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="sm" title="调整销售等级" onClick={() => openSalesLevelDialog(sp)}><TrendingUp className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" onClick={() => openEdit(sp)}><Pencil className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" onClick={() => setDeleteId(sp.id)} className="text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
                       </>
@@ -534,7 +637,7 @@ export default function StoreProductsPage() {
               {isExpanded && variants.length > 0 && (
                 <tr className="bg-muted/20">
                   <td></td>
-                  <td colSpan={8}>
+                  <td colSpan={9}>
                     <div className="space-y-1 py-1">
                       {variants.map((v) => (
                         <div key={v.id} className="flex items-center gap-4 rounded border border-border/50 bg-background px-3 py-1.5 text-xs">
@@ -543,6 +646,13 @@ export default function StoreProductsPage() {
                           {v.shop_sku && <span className="text-muted-foreground">店铺SKU: {v.shop_sku}</span>}
                           <span className="font-mono">{v.sale_price ? `${sp.currency} ${v.sale_price}` : '-'}</span>
                           <span className={`rounded px-1.5 py-0.5 text-[10px] ${statusLabels[v.status]?.color}`}>{statusLabels[v.status]?.text}</span>
+                          <select
+                            value={v.sales_level || '平销'}
+                            onChange={(e) => handleVariantSalesLevelChange(v.id, e.target.value)}
+                            className={`rounded border border-border px-1.5 py-0.5 text-[10px] ${salesLevelStyles[v.sales_level || '平销']}`}
+                          >
+                            {salesLevels.map((lvl) => <option key={lvl} value={lvl}>{lvl}</option>)}
+                          </select>
                         </div>
                       ))}
                     </div>
@@ -974,6 +1084,106 @@ export default function StoreProductsPage() {
             <Button variant="outline" onClick={() => setBatchPkgOpen(false)}>取消</Button>
             <Button onClick={handleBatchSavePkg} disabled={batchPkgSaving || !batchPkgBoxId || batchPkgStoreIds.length === 0}>
               {batchPkgSaving ? '设置中...' : '批量设置'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Sales Level Dialog - single product */}
+      <Dialog open={salesLevelOpen} onOpenChange={setSalesLevelOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>调整销售等级</DialogTitle>
+            <DialogDescription>{salesLevelTarget?.productName}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label>选择等级</Label>
+              <div className="flex flex-wrap gap-2">
+                {salesLevels.map((lvl) => (
+                  <button
+                    key={lvl}
+                    onClick={() => setSalesLevelValue(lvl)}
+                    className={`rounded-lg border px-3 py-1.5 text-sm transition-all ${salesLevelValue === lvl ? salesLevelStyles[lvl] + ' ring-2 ring-offset-1' : 'border-border bg-background hover:bg-muted'}`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSalesLevelOpen(false)}>取消</Button>
+            <Button onClick={handleSaveSalesLevel}>保存</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Batch Sales Level Dialog */}
+      <Dialog open={batchSalesLevelOpen} onOpenChange={setBatchSalesLevelOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>批量调整销售等级</DialogTitle>
+            <DialogDescription>按店铺和分类筛选产品，批量设置销售等级</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label>选择店铺 <span className="text-muted-foreground">（已选 {batchSalesLevelStoreIds.length}）</span></Label>
+              <div className="flex flex-wrap gap-2 max-h-32 overflow-y-auto rounded border border-border p-2">
+                {stores.map((s) => (
+                  <label key={s.id} className="flex items-center gap-1 cursor-pointer text-sm">
+                    <input
+                      type="checkbox"
+                      checked={batchSalesLevelStoreIds.includes(s.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) setBatchSalesLevelStoreIds(prev => [...prev, s.id]);
+                        else setBatchSalesLevelStoreIds(prev => prev.filter(id => id !== s.id));
+                      }}
+                      className="rounded"
+                    />
+                    {s.name}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>分类筛选 <span className="text-muted-foreground">（可选，不选=全部）</span></Label>
+              <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto rounded border border-border p-2">
+                {[...new Set(availableCategories.map((cat) => cat).filter(Boolean))].map((cat) => (
+                  <label key={cat} className="flex items-center gap-1 cursor-pointer text-sm">
+                    <input
+                      type="checkbox"
+                      checked={batchSalesLevelCategories.includes(cat)}
+                      onChange={(e) => {
+                        if (e.target.checked) setBatchSalesLevelCategories(prev => [...prev, cat]);
+                        else setBatchSalesLevelCategories(prev => prev.filter(c => c !== cat));
+                      }}
+                      className="rounded"
+                    />
+                    {cat}
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>选择等级</Label>
+              <div className="flex flex-wrap gap-2">
+                {salesLevels.map((lvl) => (
+                  <button
+                    key={lvl}
+                    onClick={() => setBatchSalesLevelValue(lvl)}
+                    className={`rounded-lg border px-3 py-1.5 text-sm transition-all ${batchSalesLevelValue === lvl ? salesLevelStyles[lvl] + ' ring-2 ring-offset-1' : 'border-border bg-background hover:bg-muted'}`}
+                  >
+                    {lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchSalesLevelOpen(false)}>取消</Button>
+            <Button onClick={handleBatchSaveSalesLevel} disabled={batchSalesLevelSaving || batchSalesLevelStoreIds.length === 0}>
+              {batchSalesLevelSaving ? '设置中...' : '批量设置'}
             </Button>
           </DialogFooter>
         </DialogContent>
