@@ -15,7 +15,7 @@ export async function GET() {
     // frankfurter.app is a free, open-source FX API (ECB rates, no API key)
     // Fetch latest and historical (previous day) for trend comparison
     const todayRes = await fetch('https://api.frankfurter.app/latest?from=USD&to=CNY,EUR', {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(8000), redirect: 'follow',
     });
     if (!todayRes.ok) {
       return fail('无法获取实时汇率');
@@ -26,7 +26,7 @@ export async function GET() {
     const yesterdayStr = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
     const prevRes = await fetch(
       `https://api.frankfurter.app/${yesterdayStr}?from=USD&to=CNY,EUR`,
-      { signal: AbortSignal.timeout(8000) },
+      { signal: AbortSignal.timeout(8000), redirect: 'follow' },
     );
     const prevData = prevRes.ok
       ? (await prevRes.json()) as { rates: Record<string, number> }
@@ -34,7 +34,7 @@ export async function GET() {
 
     // Fetch EUR/CNY directly
     const eurRes = await fetch('https://api.frankfurter.app/latest?from=EUR&to=CNY', {
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(8000), redirect: 'follow',
     });
     const eurData = eurRes.ok
       ? (await eurRes.json()) as { rates: Record<string, number> }
@@ -43,7 +43,7 @@ export async function GET() {
     // Fetch EUR/CNY previous
     const eurPrevRes = await fetch(
       `https://api.frankfurter.app/${yesterdayStr}?from=EUR&to=CNY`,
-      { signal: AbortSignal.timeout(8000) },
+      { signal: AbortSignal.timeout(8000), redirect: 'follow' },
     );
     const eurPrevData = eurPrevRes.ok
       ? (await eurPrevRes.json()) as { rates: Record<string, number> }

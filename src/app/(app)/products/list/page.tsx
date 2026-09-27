@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Package, RefreshCw, Cloud, Store as StoreIcon, Eye } from 'lucide-react';
+import { Package, RefreshCw, Cloud, Store as StoreIcon, Eye, LayoutGrid } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useApiList, apiCall } from '@/hooks/use-api';
@@ -167,6 +167,9 @@ export default function ProductsListPage() {
             <Td>
               <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleViewVariants(p)}>
                 <Eye className="h-3.5 w-3.5 mr-1" />规格
+              </Button>
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary" onClick={() => window.open(`/products/channel-overview?product_id=${p.id}`, '_self')}>
+                <LayoutGrid className="h-3.5 w-3.5 mr-1" />渠道
               </Button>
             </Td>
           </tr>
