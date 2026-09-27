@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, CheckSquare, Bell } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, ListTodo, Bell } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,13 +52,6 @@ const navGroups: NavGroup[] = [
       { title: 'FBA 发货', href: '/fba-shipments', icon: Truck },
     ],
   },
-  {
-    title: '待办与提醒',
-    items: [
-      { title: '待办事项', href: '/todos', icon: CheckSquare },
-      { title: '提醒中心', href: '/reminders', icon: Bell },
-    ],
-  },
 ];
 
 export function AppSidebar() {
@@ -66,6 +59,22 @@ export function AppSidebar() {
   const router = useRouter();
   const [userInfo, setUserInfo] = useState<{ display_name: string; email: string } | null>(null);
   const [allowedPaths, setAllowedPaths] = useState<string[] | null>(null);
+  const [summary, setSummary] = useState({ todo_count: 0, reminder_unread_count: 0 });
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const res = await fetch('/api/workbench/summary');
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data) {
+          setSummary({
+            todo_count: json.data.todo_count || 0,
+            reminder_unread_count: json.data.reminder_unread_count || 0,
+          });
+        }
+      }
+    } catch { /* silent */ }
+  }, []);
 
   useEffect(() => {
     try {
@@ -91,7 +100,12 @@ export function AppSidebar() {
         }
       })
       .catch(() => setAllowedPaths([]));
-  }, []);
+
+    // Fetch summary for badges
+    fetchSummary();
+    const timer = setInterval(fetchSummary, 30000);
+    return () => clearInterval(timer);
+  }, [fetchSummary]);
 
   const hasAccess = (href: string) => {
     if (allowedPaths === null) return true; // admin or not loaded yet
@@ -157,21 +171,51 @@ export function AppSidebar() {
           </div>
         ))}
       </nav>
-      <div className="border-t border-sidebar-border px-3 py-2">
-        {hasAccess('/system/companies') && (
-          <Link
-            href="/system/companies"
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all',
+      {/* 快捷图标区（待办/提醒/系统管理） */}
+      <div className="border-t border-sidebar-border px-4 py-2">
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => router.push('/todos')}
+            className={`relative h-9 w-9 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-95 ${
+              pathname.startsWith('/todos')
+                ? 'bg-primary text-primary-foreground'
+                : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            }`}
+            title="待办"
+          >
+            <ListTodo className="h-[18px] w-[18px]" />
+            {summary.todo_count > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 h-4 min-w-4 rounded-full bg-destructive text-destructive-foreground text-[10px] flex items-center justify-center px-1">
+                {summary.todo_count > 99 ? '99+' : summary.todo_count}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => router.push('/reminders')}
+            className={`relative h-9 w-9 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-95 ${
+              pathname.startsWith('/reminders')
+                ? 'bg-primary text-primary-foreground'
+                : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            }`}
+            title="提醒"
+          >
+            <Bell className="h-[18px] w-[18px]" />
+            {summary.reminder_unread_count > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-destructive" />
+            )}
+          </button>
+          <button
+            onClick={() => router.push('/system/companies')}
+            className={`relative h-9 w-9 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-95 ${
               pathname.startsWith('/system')
                 ? 'bg-primary text-primary-foreground'
-                : 'text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-            )}
+                : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            }`}
+            title="系统管理"
           >
-            <Cog className="h-4 w-4" />
-            <span>系统管理</span>
-          </Link>
-        )}
+            <Cog className="h-[18px] w-[18px]" />
+          </button>
+        </div>
       </div>
       <div className="border-t border-sidebar-border">
         <div className="border-t border-sidebar-border px-4 py-3">
