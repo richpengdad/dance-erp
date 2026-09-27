@@ -7,8 +7,18 @@ import type { WorkbenchSummary, Todo, Reminder } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
-import { ArrowRight, Check, ExternalLink, Package, Store, Boxes, AlertTriangle } from 'lucide-react';
+import { ArrowRight, Check, ExternalLink, Package, Store, Boxes, AlertTriangle, ArrowUp, ArrowDown, Minus } from 'lucide-react';
 import { formatDateTime } from '@/lib/utils';
+
+interface RateInfo {
+  pair: string;
+  from_currency: string;
+  to_currency: string;
+  rate: number;
+  prev_rate: number | null;
+  trend: 'up' | 'down' | 'flat';
+  effective_date: string;
+}
 
 const statusLabels: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
   draft: { label: '草稿', variant: 'secondary' },
@@ -21,18 +31,31 @@ export default function DashboardPage() {
   const router = useRouter();
   const [summary, setSummary] = useState<WorkbenchSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState<Date | null>(null);
+  const [rates, setRates] = useState<RateInfo[]>([]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await apiCall<WorkbenchSummary>('/api/workbench/summary');
-      if (res.data) setSummary(res.data);
+      const [summaryRes, ratesRes] = await Promise.all([
+        apiCall<WorkbenchSummary>('/api/workbench/summary'),
+        apiCall<RateInfo[]>('/api/exchange-rates/latest'),
+      ]);
+      if (summaryRes.data) setSummary(summaryRes.data);
+      if (ratesRes.data) setRates(ratesRes.data);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => { loadData(); }, [loadData]);
+
+  // Real-time clock
+  useEffect(() => {
+    setNow(new Date());
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const greet = () => {
     const h = new Date().getHours();
@@ -44,6 +67,21 @@ export default function DashboardPage() {
   };
 
   const todayStr = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
+  const timeStr = now ? now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '--:--:--';
+
+  // Compute display rates: 1 USD = X CNY, 1 EUR = X CNY
+  const usdCny = rates.find(r => r.from_currency === 'CNY' && r.to_currency === 'USD');
+  const eurCny = rates.find(r => r.from_currency === 'CNY' && r.to_currency === 'EUR');
+  const usdRate = usdCny ? (1 / usdCny.rate) : null;
+  const eurRate = eurCny ? (1 / eurCny.rate) : null;
+  const usdTrend = usdCny?.trend ?? 'flat';
+  const eurTrend = eurCny?.trend ?? 'flat';
+
+  const trendIcon = (trend: 'up' | 'down' | 'flat') => {
+    if (trend === 'up') return <ArrowUp className="h-3 w-3 text-red-500 inline" />;
+    if (trend === 'down') return <ArrowDown className="h-3 w-3 text-green-500 inline" />;
+    return <Minus className="h-3 w-3 text-muted-foreground inline" />;
+  };
 
   const handleTodoAction = (todo: Todo) => {
     if (todo.action_type === 'confirm') {
@@ -72,22 +110,44 @@ export default function DashboardPage() {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{greet()} 👋</h1>
-          <p className="text-sm text-muted-foreground">{todayStr}</p>
+          <p className="text-sm text-muted-foreground">
+            {todayStr} <span className="font-mono text-primary">{timeStr}</span>
+          </p>
         </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => router.push('/todos')}
-            className="text-sm text-primary hover:underline"
-          >
-            待办 {summary?.todo_count ?? 0}
-          </button>
-          <span className="text-muted-foreground">·</span>
-          <button
-            onClick={() => router.push('/reminders')}
-            className="text-sm text-primary hover:underline"
-          >
-            未读提醒 {summary?.reminder_unread_count ?? 0}
-          </button>
+        <div className="flex items-center gap-4">
+          {/* 汇率展示 */}
+          <div className="flex items-center gap-3 text-sm">
+            {usdRate !== null && (
+              <span className="flex items-center gap-1">
+                <span className="text-muted-foreground">USD/CNY</span>
+                <span className="font-mono font-medium">{usdRate.toFixed(4)}</span>
+                {trendIcon(usdTrend)}
+              </span>
+            )}
+            {eurRate !== null && (
+              <span className="flex items-center gap-1">
+                <span className="text-muted-foreground">EUR/CNY</span>
+                <span className="font-mono font-medium">{eurRate.toFixed(4)}</span>
+                {trendIcon(eurTrend)}
+              </span>
+            )}
+          </div>
+          {/* 待办/提醒 */}
+          <div className="flex gap-3 border-l pl-4">
+            <button
+              onClick={() => router.push('/todos')}
+              className="text-sm text-primary hover:underline"
+            >
+              待办 {summary?.todo_count ?? 0}
+            </button>
+            <span className="text-muted-foreground">·</span>
+            <button
+              onClick={() => router.push('/reminders')}
+              className="text-sm text-primary hover:underline"
+            >
+              未读提醒 {summary?.reminder_unread_count ?? 0}
+            </button>
+          </div>
         </div>
       </div>
 
