@@ -41,7 +41,6 @@ const navGroups: NavGroup[] = [
     items: [
       { title: '产品管理', href: '/products/list', icon: Package },
       { title: '店铺产品', href: '/products/store-products', icon: Link2 },
-      { title: '币种汇率', href: '/products/currencies', icon: DollarSign },
       { title: '素材管理', href: '/products/materials', icon: Image },
       { title: '定价引擎', href: '/products/pricing', icon: Calculator },
     ],
