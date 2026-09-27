@@ -12,12 +12,11 @@ import { formatDateTime } from '@/lib/utils';
 
 interface RateInfo {
   pair: string;
-  from_currency: string;
-  to_currency: string;
+  from: string;
+  to: string;
   rate: number;
-  prev_rate: number | null;
+  prev: number;
   trend: 'up' | 'down' | 'flat';
-  effective_date: string;
 }
 
 const statusLabels: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
@@ -39,7 +38,7 @@ export default function DashboardPage() {
     try {
       const [summaryRes, ratesRes] = await Promise.all([
         apiCall<WorkbenchSummary>('/api/workbench/summary'),
-        apiCall<RateInfo[]>('/api/exchange-rates/latest'),
+        apiCall<RateInfo[]>('/api/exchange-rates/realtime'),
       ]);
       if (summaryRes.data) setSummary(summaryRes.data);
       if (ratesRes.data) setRates(ratesRes.data);
@@ -69,13 +68,13 @@ export default function DashboardPage() {
   const todayStr = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' });
   const timeStr = now ? now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '--:--:--';
 
-  // Compute display rates: 1 USD = X CNY, 1 EUR = X CNY
-  const usdCny = rates.find(r => r.from_currency === 'CNY' && r.to_currency === 'USD');
-  const eurCny = rates.find(r => r.from_currency === 'CNY' && r.to_currency === 'EUR');
-  const usdRate = usdCny ? (1 / usdCny.rate) : null;
-  const eurRate = eurCny ? (1 / eurCny.rate) : null;
-  const usdTrend = usdCny?.trend ?? 'flat';
-  const eurTrend = eurCny?.trend ?? 'flat';
+  // Display rates: 1 USD = X CNY, 1 EUR = X CNY (direct from API)
+  const usdRateInfo = rates.find(r => r.pair === 'USD/CNY');
+  const eurRateInfo = rates.find(r => r.pair === 'EUR/CNY');
+  const usdRate = usdRateInfo?.rate ?? null;
+  const eurRate = eurRateInfo?.rate ?? null;
+  const usdTrend = usdRateInfo?.trend ?? 'flat';
+  const eurTrend = eurRateInfo?.trend ?? 'flat';
 
   const trendIcon = (trend: 'up' | 'down' | 'flat') => {
     if (trend === 'up') return <ArrowUp className="h-3 w-3 text-red-500 inline" />;
