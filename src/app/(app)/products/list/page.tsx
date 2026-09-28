@@ -123,7 +123,7 @@ export default function ProductsListPage() {
       <DataTable
         searchValue={search}
         onSearchChange={(v) => { setSearch(v); setPage(1); }}
-        searchPlaceholder="搜索产品SKU、名称、规格SKU..."
+        searchPlaceholder="搜索SPU、产品名称、规格SKU..."
         filters={
           <>
             <select value={companyFilter} onChange={(e) => { setCompanyFilter(e.target.value); setPage(1); }} className="h-9 rounded-lg border border-input bg-background px-3 text-sm">
@@ -147,10 +147,19 @@ export default function ProductsListPage() {
         pageSize={20}
         total={total}
         onPageChange={setPage}
-        columns={<><Th>SKU</Th><Th>产品名称</Th><Th>分类</Th><Th>品牌</Th><Th>规格数</Th><Th>上架店铺数</Th><Th>最新上架</Th><Th>同步时间</Th><Th>状态</Th><Th>操作</Th></>}
+        columns={<><Th className="w-16">图片</Th><Th>SPU</Th><Th>产品名称</Th><Th>分类</Th><Th>品牌</Th><Th>规格数</Th><Th>上架店铺数</Th><Th>最新上架</Th><Th>同步时间</Th><Th>状态</Th><Th>操作</Th></>}
       >
         {data.map((p) => (
           <tr key={p.id} className="border-b border-border hover:bg-muted/30 transition-colors">
+            <Td className="w-16">
+              {p.images && p.images.length > 0 ? (
+                <img src={p.images[0]} alt={p.name} className="h-10 w-10 rounded-md object-cover" />
+              ) : (
+                <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
+                  <Package className="h-4 w-4 text-muted-foreground" />
+                </div>
+              )}
+            </Td>
             <Td className="font-mono text-xs">{p.sku}</Td>
             <Td className="font-medium"><Package className="inline mr-1.5 h-3.5 w-3.5 text-muted-foreground" />{p.name}</Td>
             <Td className="text-sm">{p.category || '-'}</Td>
