@@ -91,7 +91,7 @@ export function ChannelOverviewCard({ item, baseCurrency, highlighted, onOpenDet
       <div className="flex items-start gap-3">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-gray-100 overflow-hidden">
           {item.image ? (
-            <img src={item.image} alt={item.name} className="h-full w-full object-cover" />
+            <img src={item.image} alt={item.name} className="h-full w-full object-cover" referrerPolicy="no-referrer" />
           ) : (
             <Package className="h-6 w-6 text-gray-400" />
           )}

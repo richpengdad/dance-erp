@@ -153,7 +153,7 @@ export default function ProductsListPage() {
           <tr key={p.id} className="border-b border-border hover:bg-muted/30 transition-colors">
             <Td className="w-16">
               {p.images && p.images.length > 0 ? (
-                <img src={p.images[0]} alt={p.name} className="h-10 w-10 rounded-md object-cover" />
+                <img src={p.images[0]} alt={p.name} className="h-10 w-10 rounded-md object-cover" referrerPolicy="no-referrer" />
               ) : (
                 <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
                   <Package className="h-4 w-4 text-muted-foreground" />
