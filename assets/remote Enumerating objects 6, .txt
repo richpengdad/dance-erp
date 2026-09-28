@@ -1,0 +1,149 @@
+remote: Enumerating objects: 6, done.
+remote: Counting objects: 100% (6/6), done.
+remote: Compressing objects: 100% (2/2), done.
+remote: Total 4 (delta 2), reused 4 (delta 2), pack-reused 0 (from 0)
+展开对象中: 100% (4/4), 1.97 KiB | 1.97 MiB/s, 完成.
+来自 https://github.com/richpengdad/dance-erp
+ * branch            main       -> FETCH_HEAD
+更新 5aaea41..60fd751
+Fast-forward
+ migrations/014_fix_fba_fkeys.sql | 193 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 193 insertions(+)
+ create mode 100644 migrations/014_fix_fba_fkeys.sql
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+GRANT
+GRANT
+GRANT
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+ALTER DEFAULT PRIVILEGES
+       section        
+----------------------
+ === 外键完整列表 ===
+(1 row)
+
+      table_name       |    column_name     |  foreign_table   | foreign_column |                constraint_name                
+-----------------------+--------------------+------------------+----------------+-----------------------------------------------
+ brands                | company_id         | companies        | id             | brands_company_id_fkey
+ fba_shipment_boxes    | shipment_id        | fba_shipments    | id             | fba_shipment_boxes_shipment_id_fkey
+ fba_shipment_boxes    | shipment_id        | fba_shipments    | id             | fba_boxes_shipment_id_fk
+ fba_shipment_items    | shipment_id        | fba_shipments    | id             | fba_items_shipment_id_fk
+ fba_shipment_items    | shipment_id        | fba_shipments    | id             | fba_shipment_items_shipment_id_fkey
+ fba_shipments         | shop_id            | stores           | id             | fba_shipments_shop_id_fk
+ fba_shipments         | shop_id            | stores           | id             | fba_shipments_shop_id_fkey
+ fba_shipments         | company_id         | companies        | id             | fba_shipments_company_id_fkey
+ fba_shipments         | company_id         | companies        | id             | fba_shipments_company_id_fk
+ materials             | company_id         | companies        | id             | materials_company_id_fkey
+ materials             | brand_id           | brands           | id             | materials_brand_id_fkey
+ materials             | product_id         | products         | id             | materials_product_id_fkey
+ package_boxes         | brand_id           | brands           | id             | package_boxes_brand_id_fkey
+ package_boxes         | company_id         | companies        | id             | package_boxes_company_id_fkey
+ pricing_rules         | company_id         | companies        | id             | pricing_rules_company_id_fkey
+ pricing_rules         | platform_id        | platforms        | id             | pricing_rules_platform_id_fkey
+ pricing_rules         | brand_id           | brands           | id             | pricing_rules_brand_id_fkey
+ product_variants      | product_id         | products         | id             | product_variants_product_id_fkey
+ products              | company_id         | companies        | id             | products_company_id_fkey
+ products              | brand_id           | brands           | id             | products_brand_id_fkey
+ role_menus            | menu_id            | menus            | id             | role_menus_menu_id_fkey
+ role_menus            | role_id            | roles            | id             | role_menus_role_id_fkey
+ roles                 | company_id         | companies        | id             | roles_company_id_fkey
+ shop_product_variants | store_product_id   | store_products   | id             | shop_product_variants_store_product_id_fkey
+ shop_product_variants | product_variant_id | product_variants | id             | shop_product_variants_product_variant_id_fkey
+ store_products        | package_box_id     | package_boxes    | id             | store_products_package_box_id_fkey
+ store_products        | store_id           | stores           | id             | store_products_store_id_fkey
+ store_products        | product_id         | products         | id             | store_products_product_id_fkey
+ stores                | platform_id        | platforms        | id             | stores_platform_id_fkey
+ stores                | brand_id           | brands           | id             | stores_brand_id_fkey
+ stores                | company_id         | companies        | id             | stores_company_id_fkey
+ user_roles            | role_id            | roles            | id             | user_roles_role_id_fkey
+ user_roles            | user_id            | sys_users        | id             | user_roles_user_id_fkey
+ user_stores           | store_id           | stores           | id             | user_stores_store_id_fkey
+ user_stores           | user_id            | sys_users        | id             | user_stores_user_id_fkey
+(35 rows)
+
+   section    
+--------------
+ === 总数 ===
+(1 row)
+
+ total_foreign_keys 
+--------------------
+                 35
+(1 row)
+
+    result    
+--------------
+ 014 修复完成
+(1 row)
+
+[+] restart 0/1
+ ⠹ Container dance-erp-postgrest Restarting                                                                                                                                                                0.2s
+[+] Building 70.6s (27/27) FINISHED                                                                                                                                                                            
+ => [internal] load local bake definitions                                                                                                                                                                0.0s
+ => => reading from stdin 472B                                                                                                                                                                            0.0s
+ => [internal] load build definition from Dockerfile                                                                                                                                                      0.0s
+ => => transferring dockerfile: 2.17kB                                                                                                                                                                    0.0s
+ => [internal] load metadata for docker.io/library/node:20-alpine                                                                                                                                         0.1s
+ => [internal] load .dockerignore                                                                                                                                                                         0.0s
+ => => transferring context: 128B                                                                                                                                                                         0.0s
+ => [deps 1/5] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293                                                                              0.0s
+ => => resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293                                                                                   0.0s
+ => [internal] load build context                                                                                                                                                                         0.0s
+ => => transferring context: 27.52kB                                                                                                                                                                      0.0s
+ => CACHED [deps 2/5] WORKDIR /app                                                                                                                                                                        0.0s
+ => CACHED [builder  3/10] RUN apk add --no-cache bash                                                                                                                                                    0.0s
+ => CACHED [builder  4/10] RUN corepack enable && corepack prepare pnpm@latest --activate                                                                                                                 0.0s
+ => CACHED [deps 3/5] RUN corepack enable && corepack prepare pnpm@latest --activate                                                                                                                      0.0s
+ => CACHED [deps 4/5] COPY package.json pnpm-lock.yaml* ./                                                                                                                                                0.0s
+ => CACHED [deps 5/5] RUN pnpm install --frozen-lockfile                                                                                                                                                  0.0s
+ => CACHED [builder  5/10] COPY --from=deps /app/node_modules ./node_modules                                                                                                                              0.0s
+ => [builder  6/10] COPY . .                                                                                                                                                                              0.1s
+ => [builder  7/10] RUN pnpm install --frozen-lockfile                                                                                                                                                   21.3s
+ => [builder  8/10] RUN pnpm add next@16.3.0-canary.2 eslint-config-next@16.3.0-canary.2                                                                                                                 18.6s 
+ => [builder  9/10] RUN pnpm next build                                                                                                                                                                  24.4s 
+ => [builder 10/10] RUN pnpm tsup src/server.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify                                                                     0.9s 
+ => CACHED [runner 3/9] RUN apk add --no-cache tini                                                                                                                                                       0.0s 
+ => CACHED [runner 4/9] RUN addgroup --system --gid 1001 nodejs &&     adduser --system --uid 1001 nextjs                                                                                                 0.0s 
+ => CACHED [runner 5/9] COPY --from=builder /app/public ./public                                                                                                                                          0.0s 
+ => [runner 6/9] COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./                                                                                                                       0.3s 
+ => [runner 7/9] COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static                                                                                                               0.1s 
+ => [runner 8/9] COPY --chown=nextjs:nodejs scripts/ ./scripts/                                                                                                                                           0.0s
+ => [runner 9/9] RUN chmod +x ./scripts/*.sh                                                                                                                                                              0.1s
+ => exporting to image                                                                                                                                                                                    2.5s
+ => => exporting layers                                                                                                                                                                                   2.0s
+ => => exporting manifest sha256:196b89c5c64283f5d41f7ef26b00fec625b8d6cd3f1fb00525e48df23abf7cf3                                                                                                         0.0s
+ => => exporting config sha256:f5b634b090db15478f4148a03d64589444ad6325039fba99e4c85f804565dfab                                                                                                           0.0s
+ => => exporting attestation manifest sha256:941ef48374a0a28186051a813fabf0fbaf3428586fa355f7f0403dcf3ad96f88                                                                                             0.0s
+ => => exporting manifest list sha256:a5974a3ac261a73ef5ec2c6471a32f3dd465527d22c9b1a8c31b113258cc52d3                                                                                                    0.0s
+ => => naming to docker.io/library/dance-erp-app:latest                                                                                                                                                   0.0s
+ => => unpacking to docker.io/library/dance-erp-app:latest                                                                                                                                                0.5s
+ => resolving provenance for metadata file                                                                                                                                                                0.0s
+[+] up 6/6
+ ✔ Image dance-erp-app           Built                                                                                                                                                                    70.6s
+ ✔ Container dance-erp-postgres  Healthy                                                                                                                                                                   0.9s
+ ✔ Container dance-erp-postgrest Running                                                                                                                                                                   0.0s
+ ✔ Container dance-erp-redis     Healthy                                                                                                                                                                   2.0s
+ ✔ Container dance-erp-app       Started                                                                                                                                                                   2.2s
+ ✔ Container dance-erp-db-init   Exited                                                                                                                                                                    0.6s
