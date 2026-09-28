@@ -47,6 +47,7 @@ export default function ProductsListPage() {
   const [variantOpen, setVariantOpen] = useState(false);
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
   const [variants, setVariants] = useState<ProductVariant[]>([]);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [variantLoading, setVariantLoading] = useState(false);
 
   useEffect(() => {
@@ -153,7 +154,7 @@ export default function ProductsListPage() {
           <tr key={p.id} className="border-b border-border hover:bg-muted/30 transition-colors">
             <Td className="w-16">
               {p.images && p.images.length > 0 ? (
-                <img src={p.images[0]} alt={p.name} className="h-10 w-10 rounded-md object-cover" referrerPolicy="no-referrer" />
+                <img src={p.images[0]} alt={p.name} className="h-10 w-10 cursor-zoom-in rounded-md object-cover ring-1 ring-border transition hover:ring-primary" referrerPolicy="no-referrer" onClick={() => setPreviewImage(p.images![0])} />
               ) : (
                 <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
                   <Package className="h-4 w-4 text-muted-foreground" />
@@ -301,6 +302,28 @@ export default function ProductsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 图片预览 */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+          onClick={() => setPreviewImage(null)}
+        >
+          <img
+            src={previewImage}
+            alt="产品图片预览"
+            className="max-h-[90vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+            referrerPolicy="no-referrer"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            className="absolute top-4 right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+            onClick={() => setPreviewImage(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
     </div>
   );
 }
