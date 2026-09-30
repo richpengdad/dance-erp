@@ -50,8 +50,6 @@ export default function FbaShipmentsPage() {
     const userId = typeof window !== 'undefined' ? localStorage.getItem('erp_user_id') || '' : '';
     if (userId) formData.append('createdBy', userId);
 
-    const res = await apiCall('/api/fba-shipments', 'POST');
-    // Note: apiCall doesn't support FormData, use raw fetch
     try {
       const response = await fetch('/api/fba-shipments', {
         method: 'POST',
@@ -66,7 +64,8 @@ export default function FbaShipmentsPage() {
         setSelectedStore('');
         setPlanName('');
         setFile(null);
-        refresh();
+        // Delay refresh slightly to ensure DB commit is complete
+        setTimeout(() => refresh(), 300);
       } else {
         alert(result.error || '创建失败');
       }
