@@ -453,9 +453,9 @@ export default function StoreProductsPage() {
       if (res.success) {
         refresh();
       } else {
-        alert(res.error || '更新失败');
+        alert(res.error || '销售等级更新失败');
       }
-    } catch (e) { alert('更新失败: ' + (e instanceof Error ? e.message : String(e))); }
+    } catch (e) { alert('销售等级更新失败: ' + (e instanceof Error ? e.message : String(e))); }
   };
 
   const handleSaveSalesLevel = async () => {
@@ -648,7 +648,8 @@ export default function StoreProductsPage() {
                           <span className="font-mono">{v.sale_price ? `${sp.currency} ${v.sale_price}` : '-'}</span>
                           <span className={`rounded px-1.5 py-0.5 text-[10px] ${statusLabels[v.status]?.color}`}>{statusLabels[v.status]?.text}</span>
                           <select
-                            value={v.sales_level || '平销'}
+                            key={`vsl-${v.id}-${v.sales_level}`}
+                            defaultValue={v.sales_level || '平销'}
                             onChange={(e) => handleVariantSalesLevelChange(v.id, e.target.value)}
                             className={`rounded border border-border px-1.5 py-0.5 text-[10px] ${salesLevelStyles[v.sales_level || '平销']}`}
                           >
