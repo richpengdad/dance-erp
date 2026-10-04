@@ -643,7 +643,7 @@ export default function FbaShipmentDetailPage() {
                     )}
                   </td>
                   <td className="py-1.5 px-3 text-right font-mono">{item.units_per_box || '-'}</td>
-                  <td className="py-1.5 px-3">{item.package_type || '-'}</td>
+                  <td className="py-1.5 px-3">{item.package_box_name || item.package_type || '-'}</td>
                   <td className="py-1.5 px-3">
                     <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-xs ${item.mapping_status === 'mapped' ? 'bg-emerald-100 text-emerald-700' : item.mapping_status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-500'}`}>
                       {item.mapping_status === 'mapped' ? '已映射' : item.mapping_status === 'failed' ? '失败' : '待处理'}

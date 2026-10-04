@@ -353,6 +353,7 @@ export interface FbaShipmentItem {
   units_per_box: number;
   total_qty: number;
   package_type: string | null;
+  package_box_name?: string | null;
   product_id: string | null;
   variant_id: string | null;
   original_sku: string | null;

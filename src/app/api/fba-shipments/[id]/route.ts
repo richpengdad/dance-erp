@@ -38,6 +38,48 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .eq('shipment_id', id)
       .order('sort_order', { ascending: true });
 
+    // 获取包装盒信息：通过 product_id → store_products(package_box_id) → package_boxes(name)
+    const mappedProductIds = (items || [])
+      .filter((it: Record<string, unknown>) => it.product_id && it.mapping_status === 'mapped')
+      .map((it: Record<string, unknown>) => it.product_id as string);
+    
+    let packageBoxMap: Record<string, string> = {};
+    if (mappedProductIds.length > 0) {
+      const { data: sps } = await client
+        .from('store_products')
+        .select('id, product_id, package_box_id')
+        .eq('store_id', shipment.shop_id)
+        .in('product_id', mappedProductIds);
+      
+      const boxIds = (sps || [])
+        .map((sp: Record<string, unknown>) => sp.package_box_id as string | null)
+        .filter((bid: string | null): bid is string => !!bid);
+      
+      let boxNameMap: Record<string, string> = {};
+      if (boxIds.length > 0) {
+        const { data: boxes2 } = await client
+          .from('package_boxes')
+          .select('id, name')
+          .in('id', boxIds);
+        (boxes2 || []).forEach((b: Record<string, string>) => {
+          boxNameMap[b.id] = b.name;
+        });
+      }
+      // Map product_id → package_box_name
+      (sps || []).forEach((sp: Record<string, unknown>) => {
+        const bid = sp.package_box_id as string | null;
+        if (bid && boxNameMap[bid]) {
+          packageBoxMap[sp.product_id as string] = boxNameMap[bid];
+        }
+      });
+    }
+
+    // Attach package_box_name to items
+    const itemsWithBox = (items || []).map((it: Record<string, unknown>) => ({
+      ...it,
+      package_box_name: (it.product_id && packageBoxMap[it.product_id as string]) || null,
+    }));
+
     // 获取 boxes
     const { data: boxes } = await client
       .from('fba_shipment_boxes')
@@ -47,7 +89,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     return ok({
       ...shipment,
-      items: items || [],
+      items: itemsWithBox,
       boxes: boxes || [],
     });
   } catch (e) {
