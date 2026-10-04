@@ -32,19 +32,28 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      // Two-step search: first find product IDs matching SKU/name, then filter store_products
+      // Multi-step search: match by SPU SKU/name, variant SKU, or shop_sku
+      // Step 1: Find products matching SPU SKU/name
       const { data: matchingProducts, error: prodErr } = await client
         .from('products')
         .select('id')
         .or(`sku.ilike.%${search}%,name.ilike.%${search}%`);
       if (prodErr) throw new Error(prodErr.message);
-
       const productIds = (matchingProducts || []).map((p: { id: string }) => p.id);
-      if (productIds.length > 0) {
-        query = query.or(`listing_title.ilike.%${search}%,product_id.in.(${productIds.join(',')})`);
-      } else {
-        query = query.ilike('listing_title', `%${search}%`);
-      }
+
+      // Step 2: Find store_product IDs matching variant shop_sku
+      const { data: matchingVariants, error: varErr } = await client
+        .from('shop_product_variants')
+        .select('store_product_id')
+        .ilike('shop_sku', `%${search}%`);
+      if (varErr) throw new Error(varErr.message);
+      const storeProductIds = [...new Set((matchingVariants || []).map((v: { store_product_id: string }) => v.store_product_id))];
+
+      // Step 3: Build OR filter
+      const orParts: string[] = [`listing_title.ilike.%${search}%`];
+      if (productIds.length > 0) orParts.push(`product_id.in.(${productIds.join(',')})`);
+      if (storeProductIds.length > 0) orParts.push(`id.in.(${storeProductIds.join(',')})`);
+      query = query.or(orParts.join(','));
     }
     if (status) {
       query = query.eq('status', status);
