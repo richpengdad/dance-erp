@@ -282,6 +282,25 @@ export async function POST(request: NextRequest) {
       }
     } catch { /* todo/reminder failure should not block import */ }
 
+    // Write import log
+    try {
+      const totalRows = skuMap.size + duplicateCount;
+      const matchedCount = totalRows - unmatchedCount;
+      await getSupabaseClient().from('import_logs').insert({
+        type: 'store_products',
+        store_id: shopId,
+        store_name: store.name,
+        file_name: file.name,
+        total_rows: totalRows,
+        matched_count: matchedCount,
+        unmatched_count: unmatchedCount,
+        unmatched_data: unmatchedRows.length > 0 ? unmatchedRows : null,
+        status: unmatchedCount > 0 ? 'partial' : 'success',
+        operator_id: operatorId,
+        operator_name: undefined,
+      });
+    } catch { /* import log failure should not block import */ }
+
     return ok({
       storeName: store.name,
       productCount: productIds.size,

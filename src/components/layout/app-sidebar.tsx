@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, ListTodo, Bell, LayoutGrid } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, ListTodo, Bell, LayoutGrid, FileText } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -206,6 +206,17 @@ export function AppSidebar() {
             {summary.reminder_unread_count > 0 && (
               <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-destructive" />
             )}
+          </button>
+          <button
+            onClick={() => router.push('/import-logs/store-products')}
+            className={`relative h-9 w-9 rounded-lg flex items-center justify-center transition-all duration-200 active:scale-95 ${
+              pathname.startsWith('/import-logs')
+                ? 'bg-primary text-primary-foreground'
+                : 'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            }`}
+            title="导入记录"
+          >
+            <FileText className="h-[18px] w-[18px]" />
           </button>
           <button
             onClick={() => router.push('/system/companies')}

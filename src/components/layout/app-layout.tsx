@@ -66,6 +66,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     pricing: '定价引擎',
     'package-boxes': '包装盒管理',
     'fba-shipments': 'FBA发货',
+    'import-logs': '导入记录',
     todos: '待办',
     reminders: '提醒',
     profile: '个人中心',
@@ -76,6 +77,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     platform: '平台店铺',
     products: '产品中心',
     'fba-shipments': '发货中心',
+    'import-logs': '导入记录',
   };
 
   let title = '工作台';
