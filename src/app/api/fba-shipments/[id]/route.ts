@@ -10,14 +10,25 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const client = getSupabaseClient();
     const { id } = await params;
 
+    // 拆分查询：避免 PostgREST schema cache 嵌套查询失败
     const { data: shipment, error } = await client
       .from('fba_shipments')
-      .select('*, shop:stores(id, name, store_code)')
+      .select('*')
       .eq('id', id)
       .maybeSingle();
 
     if (error) throw new Error(error.message);
     if (!shipment) return fail('发货计划不存在', 404);
+
+    // 独立查询店铺信息（避免嵌套 select 失败）
+    if (shipment.shop_id) {
+      const { data: storeInfo } = await client
+        .from('stores')
+        .select('id, name, store_code')
+        .eq('id', shipment.shop_id)
+        .maybeSingle();
+      shipment.shop = storeInfo;
+    }
 
     // Permission check: non-admin users can only view their assigned stores' shipments
     const userId = getCurrentUserId(request);

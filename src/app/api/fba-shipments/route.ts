@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
     let query = client
       .from('fba_shipments')
-      .select('*, shop:stores(id, name, store_code)', { count: 'exact' });
+      .select('*', { count: 'exact' });
 
     // Filter by user's stores for non-admin users
     if (!isAdmin && userStoreIds !== null) {
@@ -42,7 +42,25 @@ export async function GET(request: NextRequest) {
     const { data, error, count } = await query;
     if (error) throw new Error(error.message);
 
-    return paginate(data as FbaShipment[] || [], count || 0, params.page, params.pageSize);
+    // 独立查询店铺信息（避免 PostgREST 嵌套 select 失败）
+    const shipments = (data as Record<string, unknown>[] | null) || [];
+    const storeIds = [...new Set(shipments.map(s => s.shop_id).filter(Boolean))] as string[];
+    let storeMap: Record<string, { id: string; name: string; store_code?: string }> = {};
+    if (storeIds.length > 0) {
+      const { data: stores } = await client
+        .from('stores')
+        .select('id, name, store_code')
+        .in('id', storeIds);
+      (stores || []).forEach((s: Record<string, unknown>) => {
+        storeMap[s.id as string] = { id: s.id as string, name: s.name as string, store_code: s.store_code as string | undefined };
+      });
+    }
+    const enrichedShipments = shipments.map(s => ({
+      ...s,
+      shop: storeMap[s.shop_id as string] || null,
+    }));
+
+    return paginate(enrichedShipments as unknown as FbaShipment[], count || 0, params.page, params.pageSize);
   } catch (e) {
     return fail((e as Error).message, 500);
   }

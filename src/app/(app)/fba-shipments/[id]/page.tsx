@@ -471,7 +471,7 @@ export default function FbaShipmentDetailPage() {
     if (res.success && res.data) {
       setGeneratedFiles(res.data.files);
       setActiveTab('files');
-      loadDetail();
+      await loadDetail();
     } else {
       alert(res.error || '生成失败');
     }
