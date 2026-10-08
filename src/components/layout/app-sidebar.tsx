@@ -63,7 +63,10 @@ export function AppSidebar() {
 
   const fetchSummary = useCallback(async () => {
     try {
-      const res = await fetch('/api/workbench/summary');
+      const userId = typeof window !== 'undefined' ? localStorage.getItem('erp_user_id') || '' : '';
+      const res = await fetch('/api/workbench/summary', {
+        headers: userId ? { 'x-user-id': userId } : {},
+      });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
@@ -218,7 +221,7 @@ export function AppSidebar() {
         </div>
       </div>
       <div className="border-t border-sidebar-border">
-        <div className="border-t border-sidebar-border px-4 py-3">
+        <div className="px-4 py-3">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-all hover:bg-sidebar-accent">

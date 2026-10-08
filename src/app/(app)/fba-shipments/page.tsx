@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Truck, Plus, Upload, FileDown, Eye } from 'lucide-react';
+import { Truck, Plus, Upload, FileDown, Eye, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useApiList, apiCall } from '@/hooks/use-api';
@@ -24,6 +24,8 @@ export default function FbaShipmentsPage() {
   const [planName, setPlanName] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deleteId, setDeleteId] = useState('');
+  const [deleting, setDeleting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -75,6 +77,19 @@ export default function FbaShipmentsPage() {
     }
   };
 
+  const handleDelete = async () => {
+    if (!deleteId) return;
+    setDeleting(true);
+    const res = await apiCall(`/api/fba-shipments/${deleteId}`, 'DELETE');
+    setDeleting(false);
+    if (res.success) {
+      setDeleteId('');
+      refresh();
+    } else {
+      alert(res.error || '删除失败');
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -120,11 +135,23 @@ export default function FbaShipmentsPage() {
             <Td><span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${statusLabels[s.status]?.color}`}>{statusLabels[s.status]?.text}</span></Td>
             <Td className="text-sm text-muted-foreground">{new Date(s.created_at).toLocaleDateString('zh-CN')}</Td>
             <Td>
-              <a href={`/fba-shipments/${s.id}`}>
-                <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
-                  <Eye className="h-3.5 w-3.5 mr-1" />详情
-                </Button>
-              </a>
+              <div className="flex items-center gap-1">
+                <a href={`/fba-shipments/${s.id}`}>
+                  <Button variant="ghost" size="sm" className="h-7 px-2 text-xs">
+                    <Eye className="h-3.5 w-3.5 mr-1" />详情
+                  </Button>
+                </a>
+                {s.status === 'draft' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+                    onClick={() => setDeleteId(s.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
             </Td>
           </tr>
         ))}
@@ -178,6 +205,22 @@ export default function FbaShipmentsPage() {
             <Button variant="outline" onClick={() => setCreateOpen(false)}>取消</Button>
             <Button onClick={handleCreate} disabled={creating || !selectedStore || !planName || !file}>
               {creating ? '创建中...' : '确认创建'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Confirmation */}
+      <Dialog open={!!deleteId} onOpenChange={(v) => !v && setDeleteId('')}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>确认删除</DialogTitle></DialogHeader>
+          <p className="py-4 text-sm text-muted-foreground">
+            确定要删除此发货计划吗？删除后不可恢复，关联的发货明细和装箱数据将一并删除。
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeleteId('')}>取消</Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={deleting}>
+              {deleting ? '删除中...' : '确认删除'}
             </Button>
           </DialogFooter>
         </DialogContent>

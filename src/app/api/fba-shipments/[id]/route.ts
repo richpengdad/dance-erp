@@ -162,21 +162,25 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
     // Permission check
     const userId = getCurrentUserId(request);
     if (!userId) return fail('未登录', 401);
+
+    // Check status — only draft can be deleted
+    const { data: existing, error: checkErr } = await client
+      .from('fba_shipments')
+      .select('status, shop_id')
+      .eq('id', id)
+      .maybeSingle();
+    if (checkErr) throw new Error(checkErr.message);
+    if (!existing) return fail('发货计划不存在', 404);
+    if (existing.status !== 'draft') return fail('只能删除草稿状态的发货计划', 400);
+
     if (!isAdminUser(userId)) {
-      const { data: shipment } = await client
-        .from('fba_shipments')
-        .select('shop_id')
-        .eq('id', id)
+      const { data: userStore } = await client
+        .from('user_stores')
+        .select('store_id')
+        .eq('user_id', userId)
+        .eq('store_id', existing.shop_id)
         .maybeSingle();
-      if (shipment) {
-        const { data: userStore } = await client
-          .from('user_stores')
-          .select('store_id')
-          .eq('user_id', userId)
-          .eq('store_id', shipment.shop_id)
-          .maybeSingle();
-        if (!userStore) return fail('无权删除此发货计划', 403);
-      }
+      if (!userStore) return fail('无权删除此发货计划', 403);
     }
 
     await client.from('fba_shipment_boxes').delete().eq('shipment_id', id);
