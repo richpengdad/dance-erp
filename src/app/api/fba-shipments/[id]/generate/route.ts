@@ -49,7 +49,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     if (itemsErr) throw new Error(`获取发货明细失败: ${itemsErr.message}`);
 
-    const itemList = items || [];
+    // 确保 items 按 sort_order 正序排列（与上传 Excel 的行序一致）
+    const itemList = (items || []).slice().sort((a, b) => {
+      const sa = (a as { sort_order?: number }).sort_order ?? 0;
+      const sb = (b as { sort_order?: number }).sort_order ?? 0;
+      return sa - sb;
+    });
     if (itemList.length === 0) return fail('没有发货明细数据，请先上传发货计划Excel');
 
     // 聚水潭文件只包含已映射的项（有有效的变体SKU）

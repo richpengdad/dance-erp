@@ -85,11 +85,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       });
     }
 
-    // Attach package_box_name to items
-    const itemsWithBox = (items || []).map((it: Record<string, unknown>) => ({
-      ...it,
-      package_box_name: (it.product_id && packageBoxMap[it.product_id as string]) || null,
-    }));
+    // Attach package_box_name to items + 确保 sort_order 正序
+    const itemsWithBox = (items || [])
+      .slice()
+      .sort((a, b) => {
+        const sa = (a as { sort_order?: number }).sort_order ?? 0;
+        const sb = (b as { sort_order?: number }).sort_order ?? 0;
+        return sa - sb;
+      })
+      .map((it: Record<string, unknown>) => ({
+        ...it,
+        package_box_name: (it.product_id && packageBoxMap[it.product_id as string]) || null,
+      }));
 
     // 获取 boxes
     const { data: boxes } = await client

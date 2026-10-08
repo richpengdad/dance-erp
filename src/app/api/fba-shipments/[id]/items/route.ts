@@ -43,7 +43,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return ok(data || []);
+    // 确保 items 按 sort_order 正序排列（与上传 Excel 的行序一致）
+    const sortedData = (data || []).slice().sort((a, b) => {
+      const sa = (a as { sort_order?: number }).sort_order ?? 0;
+      const sb = (b as { sort_order?: number }).sort_order ?? 0;
+      return sa - sb;
+    });
+    return ok(sortedData);
   } catch (e) {
     return fail((e as Error).message, 500);
   }
