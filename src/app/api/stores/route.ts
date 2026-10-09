@@ -62,6 +62,7 @@ export async function POST(request: Request) {
     const { data, error } = await client.from('stores').insert({
       name: body.name,
       store_code: body.store_code || null,
+      jst_shop_id: body.jst_shop_id || null,
       company_id: body.company_id,
       brand_id: body.brand_id || null,
       platform_id: body.platform_id,

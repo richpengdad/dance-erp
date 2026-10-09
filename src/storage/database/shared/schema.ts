@@ -156,6 +156,7 @@ export const stores = pgTable("stores", {
   id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
   name: varchar("name", { length: 200 }).notNull(),
   store_code: varchar("store_code", { length: 100 }).notNull(),
+  jst_shop_id: varchar("jst_shop_id", { length: 100 }),
   company_id: varchar("company_id", { length: 36 }).notNull(),
   brand_id: varchar("brand_id", { length: 36 }),
   platform_id: varchar("platform_id", { length: 36 }).notNull(),

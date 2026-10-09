@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS stores (
     id          VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
     name        VARCHAR(200) NOT NULL,
     store_code  VARCHAR(100) NOT NULL,
+    jst_shop_id VARCHAR(100),
     company_id  VARCHAR(36) NOT NULL,
     brand_id   VARCHAR(36),
     platform_id VARCHAR(36) NOT NULL,

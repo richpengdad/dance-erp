@@ -41,6 +41,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const updateData: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (body.name !== undefined) updateData.name = body.name;
     if (body.store_code !== undefined) updateData.store_code = body.store_code;
+    if (body.jst_shop_id !== undefined) updateData.jst_shop_id = body.jst_shop_id || null;
     if (body.company_id !== undefined) updateData.company_id = body.company_id;
     if (body.brand_id !== undefined) updateData.brand_id = body.brand_id || null;
     if (body.platform_id !== undefined) updateData.platform_id = body.platform_id;

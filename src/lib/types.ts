@@ -104,6 +104,7 @@ export interface Store {
   id: string;
   name: string;
   store_code: string;
+  jst_shop_id: string | null;
   company_id: string;
   brand_id: string | null;
   platform_id: string;

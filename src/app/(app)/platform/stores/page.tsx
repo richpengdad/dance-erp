@@ -13,6 +13,8 @@ import type { Store as StoreType, Company, Brand, Platform, SysUser, Currency } 
 
 interface FormState {
   name: string;
+  store_code: string;
+  jst_shop_id: string;
   company_id: string;
   brand_id: string;
   platform_id: string;
@@ -21,7 +23,7 @@ interface FormState {
   status: string;
 }
 
-const emptyForm: FormState = { name: '', company_id: '', brand_id: '', platform_id: '', operator_ids: '', currency: 'USD', status: 'active' };
+const emptyForm: FormState = { name: '', store_code: '', jst_shop_id: '', company_id: '', brand_id: '', platform_id: '', operator_ids: '', currency: 'USD', status: 'active' };
 
 const statusLabels: Record<string, { text: string; color: string }> = {
   active: { text: '运营中', color: 'bg-emerald-100 text-emerald-700' },
@@ -76,7 +78,7 @@ export default function StoresPage() {
   const openCreate = () => { setEditing(null); setForm({ ...emptyForm, company_id: companyFilter }); setDialogOpen(true); };
   const openEdit = (s: StoreType) => {
     setEditing(s);
-    setForm({ name: s.name, company_id: s.company_id, brand_id: s.brand_id || '', platform_id: s.platform_id, operator_ids: s.operator_ids || '', currency: s.currency || 'USD', status: s.status });
+    setForm({ name: s.name, store_code: s.store_code || '', jst_shop_id: s.jst_shop_id || '', company_id: s.company_id, brand_id: s.brand_id || '', platform_id: s.platform_id, operator_ids: s.operator_ids || '', currency: s.currency || 'USD', status: s.status });
     setDialogOpen(true);
   };
 
@@ -136,11 +138,12 @@ export default function StoresPage() {
         pageSize={20}
         total={total}
         onPageChange={setPage}
-        columns={<><Th>店铺名称</Th><Th>公司</Th><Th>品牌</Th><Th>平台</Th><Th>币种</Th><Th>运营人员</Th><Th>状态</Th><Th className="text-right">操作</Th></>}
+        columns={<><Th>店铺名称</Th><Th>聚水潭ID</Th><Th>公司</Th><Th>品牌</Th><Th>平台</Th><Th>币种</Th><Th>运营人员</Th><Th>状态</Th><Th className="text-right">操作</Th></>}
       >
         {data.map((s) => (
           <tr key={s.id} className="border-b border-border hover:bg-muted/30 transition-colors">
             <Td className="font-medium"><Store className="inline mr-1.5 h-3.5 w-3.5 text-muted-foreground" />{s.name}</Td>
+            <Td className="font-mono text-sm">{s.jst_shop_id || <span className="text-muted-foreground text-xs">-</span>}</Td>
             <Td>{s.company?.name || '-'}</Td>
             <Td>{s.brand?.name || '-'}</Td>
             <Td>{s.platform?.name || '-'}</Td>
@@ -174,6 +177,10 @@ export default function StoresPage() {
             <div className="space-y-1.5">
               <Label>店铺名称 *</Label>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>聚水潭ID <span className="text-muted-foreground text-xs">(非必填)</span></Label>
+              <Input value={form.jst_shop_id} onChange={(e) => setForm({ ...form, jst_shop_id: e.target.value })} placeholder="该店铺在聚水潭平台对应的ID" />
             </div>
             <div className="space-y-1.5">
               <Label>公司 *</Label>
