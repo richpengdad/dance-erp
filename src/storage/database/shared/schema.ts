@@ -523,3 +523,11 @@ export const reminders = pgTable("reminders", {
   index("reminders_user_read_idx").on(table.user_id, table.is_read, table.created_at),
   index("reminders_source_idx").on(table.source_type, table.source_id),
 ]);
+
+// 系统配置（存储聚水潭API Token等全局配置）
+export const systemConfigs = pgTable("system_configs", {
+  key: varchar("key", { length: 100 }).primaryKey(),
+  value: text("value"),
+  description: varchar("description", { length: 500 }),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});

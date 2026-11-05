@@ -559,6 +559,21 @@ INSERT INTO user_stores (user_id, store_id)
 VALUES ('u-admin', 's-default')
 ON CONFLICT DO NOTHING;
 
+-- 系统配置表
+CREATE TABLE IF NOT EXISTS system_configs (
+  key VARCHAR(100) PRIMARY KEY,
+  value TEXT,
+  description VARCHAR(500),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+INSERT INTO system_configs (key, value, description)
+VALUES ('jst_api_token', '', '聚水潭开放平台API Token')
+ON CONFLICT (key) DO NOTHING;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON system_configs TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON system_configs TO service_role;
+
 -- ============================================================
 -- PostgREST 角色与权限配置
 -- ============================================================

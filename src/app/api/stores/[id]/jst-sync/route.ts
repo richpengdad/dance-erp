@@ -123,10 +123,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!store) return fail('店铺不存在', 404);
     if (!store.jst_shop_id) return fail('该店铺未配置聚水潭ID，无法同步', 400);
 
-    // 2. 获取 API Token
-    const token = process.env.JST_API_TOKEN;
+    // 2. 从数据库获取 API Token（system_configs 表）
+    const { data: configRow, error: configErr } = await client
+      .from('system_configs')
+      .select('value')
+      .eq('key', 'jst_api_token')
+      .maybeSingle();
+
+    if (configErr) throw new Error(`读取配置失败: ${configErr.message}`);
+
+    const token = configRow?.value?.trim();
     if (!token) {
-      return fail('聚水潭API Token未配置（环境变量 JST_API_TOKEN），请联系管理员设置', 500);
+      return fail('聚水潭API Token未配置，请在「系统管理 > 系统设置」中设置聚水潭Token', 500);
     }
 
     // 3. 调用聚水潭 API 获取产品
