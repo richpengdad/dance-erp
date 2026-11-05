@@ -143,6 +143,8 @@ CREATE TABLE IF NOT EXISTS stores (
     name        VARCHAR(200) NOT NULL,
     store_code  VARCHAR(100) NOT NULL,
     jst_shop_id VARCHAR(100),
+    link_mode   VARCHAR(20) NOT NULL DEFAULT 'manual',
+    jst_synced_at TIMESTAMPTZ,
     company_id  VARCHAR(36) NOT NULL,
     brand_id   VARCHAR(36),
     platform_id VARCHAR(36) NOT NULL,

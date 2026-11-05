@@ -105,6 +105,8 @@ export interface Store {
   name: string;
   store_code: string;
   jst_shop_id: string | null;
+  link_mode: 'manual' | 'jushuitan';
+  jst_synced_at: string | null;
   company_id: string;
   brand_id: string | null;
   platform_id: string;

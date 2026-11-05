@@ -143,7 +143,12 @@ export default function StoresPage() {
         {data.map((s) => (
           <tr key={s.id} className="border-b border-border hover:bg-muted/30 transition-colors">
             <Td className="font-medium"><Store className="inline mr-1.5 h-3.5 w-3.5 text-muted-foreground" />{s.name}</Td>
-            <Td className="font-mono text-sm">{s.jst_shop_id || <span className="text-muted-foreground text-xs">-</span>}</Td>
+            <Td className="font-mono text-sm">
+              {s.jst_shop_id || <span className="text-muted-foreground text-xs">-</span>}
+              {s.link_mode === 'jushuitan' && (
+                <span className="ml-1 rounded bg-violet-100 px-1 py-0.5 text-[10px] text-violet-700">聚水潭同步</span>
+              )}
+            </Td>
             <Td>{s.company?.name || '-'}</Td>
             <Td>{s.brand?.name || '-'}</Td>
             <Td>{s.platform?.name || '-'}</Td>

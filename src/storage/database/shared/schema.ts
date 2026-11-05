@@ -157,6 +157,8 @@ export const stores = pgTable("stores", {
   name: varchar("name", { length: 200 }).notNull(),
   store_code: varchar("store_code", { length: 100 }).notNull(),
   jst_shop_id: varchar("jst_shop_id", { length: 100 }),
+  link_mode: varchar("link_mode", { length: 20 }).default("manual").notNull(),
+  jst_synced_at: timestamp("jst_synced_at", { withTimezone: true }),
   company_id: varchar("company_id", { length: 36 }).notNull(),
   brand_id: varchar("brand_id", { length: 36 }),
   platform_id: varchar("platform_id", { length: 36 }).notNull(),

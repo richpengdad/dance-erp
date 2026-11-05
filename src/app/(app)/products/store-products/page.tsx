@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, Fragment } from 'react';
-import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box, HelpCircle, TrendingUp } from 'lucide-react';
+import { Pencil, Trash2, Link2, ChevronDown, ChevronRight, Upload, Package, Download, FileSpreadsheet, AlertTriangle, Box, HelpCircle, TrendingUp, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -33,6 +33,36 @@ const salesLevelStyles: Record<string, string> = {
 
 function SalesLevelBadge({ level }: { level: string }) {
   return <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${salesLevelStyles[level] || salesLevelStyles['平销']}`}>{level}</span>;
+}
+
+interface JstPreviewData {
+  storeName: string;
+  jstShopId: string;
+  currentLinkMode: string;
+  totalSpus: number;
+  totalSkus: number;
+  matchedSpus: number;
+  unmatchedSpus: number;
+  matchedSkus: number;
+  unmatchedSkus: number;
+  unmatchedSpuList: Array<{ spu: string; name: string; skuCount: number }>;
+  dryRun: boolean;
+}
+
+interface JstResultData {
+  storeName: string;
+  jstShopId: string;
+  totalSpus: number;
+  totalSkus: number;
+  matchedSpus: number;
+  unmatchedSpus: number;
+  matchedSkus: number;
+  unmatchedSkus: number;
+  unmatchedSpuList: Array<{ spu: string; name: string; skuCount: number }>;
+  createdSpus: number;
+  createdSkus: number;
+  syncedAt: string;
+  dryRun: boolean;
 }
 
 interface VariantRow {
@@ -117,6 +147,15 @@ export default function StoreProductsPage() {
   const [batchSalesLevelValue, setBatchSalesLevelValue] = useState('平销');
   const [batchSalesLevelSaving, setBatchSalesLevelSaving] = useState(false);
   const [availableCategories, setAvailableCategories] = useState<string[]>([]);
+
+  // JST (聚水潭) sync state
+  const [jstDialogOpen, setJstDialogOpen] = useState(false);
+  const [jstStoreId, setJstStoreId] = useState('');
+  const [jstPreviewing, setJstPreviewing] = useState(false);
+  const [jstSyncing, setJstSyncing] = useState(false);
+  const [jstPreview, setJstPreview] = useState<JstPreviewData | null>(null);
+  const [jstResult, setJstResult] = useState<JstResultData | null>(null);
+  const [jstError, setJstError] = useState('');
 
   const storeIdsParam = storeFilter.length > 0 ? storeFilter.join(',') : undefined;
   const listStoreCurrency = stores.find((s) => s.id === listStoreId)?.currency || 'USD';
@@ -536,6 +575,82 @@ export default function StoreProductsPage() {
     setClearing(false);
   };
 
+  // === JST (聚水潭) Sync ===
+  const jstStores = stores.filter((s) => s.jst_shop_id);
+  const selectedJstStore = stores.find((s) => s.id === jstStoreId);
+
+  const openJstDialog = () => {
+    setJstDialogOpen(true);
+    setJstStoreId('');
+    setJstPreview(null);
+    setJstResult(null);
+    setJstError('');
+  };
+
+  const handleJstPreview = async () => {
+    if (!jstStoreId) { setJstError('请选择店铺'); return; }
+    setJstPreviewing(true);
+    setJstError('');
+    setJstPreview(null);
+    try {
+      const res = await apiCall<JstPreviewData>(`/api/stores/${jstStoreId}/jst-sync`, 'POST', { dryRun: true });
+      if (res.success && res.data) {
+        setJstPreview(res.data);
+      } else {
+        setJstError(res.error || '预览失败');
+      }
+    } catch {
+      setJstError('预览失败，请检查网络和配置');
+    }
+    setJstPreviewing(false);
+  };
+
+  const handleJstSync = async () => {
+    if (!jstStoreId) return;
+    setJstSyncing(true);
+    setJstError('');
+    try {
+      const res = await apiCall<JstResultData>(`/api/stores/${jstStoreId}/jst-sync`, 'POST', { dryRun: false });
+      if (res.success && res.data) {
+        setJstResult(res.data);
+        setJstPreview(null);
+        refresh();
+      } else {
+        setJstError(res.error || '同步失败');
+      }
+    } catch {
+      setJstError('同步失败，请重试');
+    }
+    setJstSyncing(false);
+  };
+
+  const handleJstUnlink = async (storeId: string) => {
+    if (!confirm('确定要解除该店铺的聚水潭关联吗？解除后切换为手动模式，已有数据保留但可手动编辑。')) return;
+    try {
+      const res = await apiCall(`/api/stores/${storeId}/jst-sync`, 'DELETE');
+      if (res.success) {
+        alert('已解除聚水潭关联');
+        refresh();
+        // Refresh stores list
+        const optRes = await apiCall<{ stores: Store[] }>('/api/options', 'GET');
+        if (optRes.success && optRes.data) setStores(optRes.data.stores || []);
+      } else {
+        alert(res.error || '操作失败');
+      }
+    } catch {
+      alert('操作失败');
+    }
+  };
+
+  // Check if a store is in jushuitan mode
+  const isStoreJstMode = (storeId: string) => {
+    const s = stores.find((st) => st.id === storeId);
+    return s?.link_mode === 'jushuitan';
+  };
+
+  // If all filtered stores are JST mode, disable manual operations
+  const allFilteredJstMode = storeFilter.length > 0 && storeFilter.every((id) => isStoreJstMode(id));
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -544,11 +659,12 @@ export default function StoreProductsPage() {
           <p className="mt-1 text-sm text-muted-foreground">管理店铺上架的产品及规格定价</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={openImportDialog}><FileSpreadsheet className="h-4 w-4 mr-1" />导入店铺产品</Button>
+          <Button variant="outline" onClick={openJstDialog}><RefreshCw className="h-4 w-4 mr-1" />从聚水潭导入</Button>
+          <Button variant="outline" onClick={openImportDialog} disabled={allFilteredJstMode}><FileSpreadsheet className="h-4 w-4 mr-1" />导入店铺产品</Button>
           <Button variant="outline" onClick={openBatchPkgDialog}><Box className="h-4 w-4 mr-1" />批量设置包装盒</Button>
           <Button variant="outline" onClick={openBatchSalesLevelDialog}><TrendingUp className="h-4 w-4 mr-1" />批量调整销售等级</Button>
           <Button variant="outline" onClick={openClearDialog}><Trash2 className="h-4 w-4 mr-1" />批量清除</Button>
-          <Button onClick={openListDialog}><Upload className="h-4 w-4 mr-1" />上架产品</Button>
+          <Button onClick={openListDialog} disabled={allFilteredJstMode}><Upload className="h-4 w-4 mr-1" />上架产品</Button>
         </div>
       </div>
 
@@ -560,9 +676,12 @@ export default function StoreProductsPage() {
           <>
             <div className="flex items-center gap-2">
               {stores.map((s) => (
-                <label key={s.id} className="flex cursor-pointer items-center gap-1 rounded-lg border border-input bg-background px-2.5 py-1 text-xs hover:bg-muted/50">
+                <label key={s.id} className={`flex cursor-pointer items-center gap-1 rounded-lg border border-input bg-background px-2.5 py-1 text-xs hover:bg-muted/50 ${storeFilter.includes(s.id) ? 'border-primary bg-primary/5' : ''}`}>
                   <Checkbox checked={storeFilter.includes(s.id)} onCheckedChange={() => toggleStoreFilter(s.id)} />
                   <span>{s.name}</span>
+                  {s.link_mode === 'jushuitan' && (
+                    <span className="rounded bg-violet-100 px-1 py-0.5 text-[10px] text-violet-700">聚水潭</span>
+                  )}
                 </label>
               ))}
               {storeFilter.length > 0 && (
@@ -592,6 +711,7 @@ export default function StoreProductsPage() {
           const variants = sp.shop_product_variants || [];
           const listedCount = variants.filter((v) => v.status === 'listed').length;
           const isExpanded = expandedRows.has(sp.id);
+          const spJstMode = isStoreJstMode(sp.store_id);
           return (
             <Fragment key={sp.id}>
               <tr className="border-b border-border hover:bg-muted/30 transition-colors">
@@ -624,12 +744,19 @@ export default function StoreProductsPage() {
                 <Td><SalesLevelBadge level={sp.sales_level || '平销'} /></Td>
                 <Td className="text-right">
                   <div className="flex items-center justify-end gap-1">
-                    {sp.isEditable !== false && (
+                    {sp.isEditable !== false && !spJstMode && (
                       <>
                         <Button variant="ghost" size="sm" title="配置包装盒" onClick={() => openPkgDialog(sp)}><Box className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" title="调整销售等级" onClick={() => openSalesLevelDialog(sp)}><TrendingUp className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" onClick={() => openEdit(sp)}><Pencil className="h-3.5 w-3.5" /></Button>
                         <Button variant="ghost" size="sm" onClick={() => setDeleteId(sp.id)} className="text-destructive"><Trash2 className="h-3.5 w-3.5" /></Button>
+                      </>
+                    )}
+                    {sp.isEditable !== false && spJstMode && (
+                      <>
+                        <Button variant="ghost" size="sm" title="配置包装盒" onClick={() => openPkgDialog(sp)}><Box className="h-3.5 w-3.5" /></Button>
+                        <Button variant="ghost" size="sm" title="调整销售等级" onClick={() => openSalesLevelDialog(sp)}><TrendingUp className="h-3.5 w-3.5" /></Button>
+                        <span className="text-[10px] text-muted-foreground px-1" title="聚水潭同步产品，SPU/SKU不可编辑">聚水潭同步</span>
                       </>
                     )}
                   </div>
@@ -1187,6 +1314,154 @@ export default function StoreProductsPage() {
             <Button onClick={handleBatchSaveSalesLevel} disabled={batchSalesLevelSaving || batchSalesLevelStoreIds.length === 0}>
               {batchSalesLevelSaving ? '设置中...' : '批量设置'}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* JST (聚水潭) Sync Dialog */}
+      <Dialog open={jstDialogOpen} onOpenChange={(v) => !v && setJstDialogOpen(false)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="h-5 w-5 text-violet-600" />
+              从聚水潭导入店铺产品
+            </DialogTitle>
+            <DialogDescription>
+              选择已配置聚水潭ID的店铺，系统将调用聚水潭API获取该店铺已上架的产品，并自动匹配产品管理中的SPU/SKU。
+            </DialogDescription>
+          </DialogHeader>
+
+          {jstResult ? (
+            <div className="space-y-4 py-2">
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 space-y-2">
+                <p className="font-medium text-sm text-emerald-800">同步完成</p>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <p>店铺: <span className="font-medium">{jstResult.storeName}</span></p>
+                  <p>聚水潭ID: <span className="font-mono text-muted-foreground">{jstResult.jstShopId}</span></p>
+                  <p>获取SPU总数: <span className="font-medium">{jstResult.totalSpus}</span></p>
+                  <p>获取SKU总数: <span className="font-medium">{jstResult.totalSkus}</span></p>
+                  <p>匹配SPU: <span className="font-medium text-emerald-600">{jstResult.matchedSpus}</span></p>
+                  <p>匹配SKU: <span className="font-medium text-emerald-600">{jstResult.matchedSkus}</span></p>
+                  <p>导入SPU: <span className="font-medium text-emerald-600">{jstResult.createdSpus}</span></p>
+                  <p>导入SKU: <span className="font-medium text-emerald-600">{jstResult.createdSkus}</span></p>
+                </div>
+              </div>
+              {jstResult.unmatchedSpuList.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-red-600">未匹配SPU ({jstResult.unmatchedSpuList.length})</p>
+                  <div className="max-h-40 overflow-auto rounded-lg border">
+                    <table className="w-full text-xs">
+                      <thead className="bg-muted/50 sticky top-0">
+                        <tr><th className="px-3 py-1.5 text-left font-medium">SPU编码</th><th className="px-3 py-1.5 text-left font-medium">产品名称</th><th className="px-3 py-1.5 text-right font-medium">SKU数</th></tr>
+                      </thead>
+                      <tbody>
+                        {jstResult.unmatchedSpuList.map((u, i) => (
+                          <tr key={i} className="border-t">
+                            <td className="px-3 py-1.5 font-mono">{u.spu}</td>
+                            <td className="px-3 py-1.5 text-muted-foreground">{u.name}</td>
+                            <td className="px-3 py-1.5 text-right">{u.skuCount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-xs text-muted-foreground">未匹配的SPU表示产品管理中不存在对应编码的产品，请在产品管理中先同步产品数据。</p>
+                </div>
+              )}
+            </div>
+          ) : !jstPreview ? (
+            <div className="space-y-4 py-2">
+              <div className="space-y-2">
+                <Label>选择店铺 <span className="text-xs text-muted-foreground">（仅显示已配置聚水潭ID的店铺）</span></Label>
+                {jstStores.length === 0 ? (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+                    暂无店铺配置了聚水潭ID。请先在「平台店铺管理」中为店铺填写聚水潭ID。
+                  </div>
+                ) : (
+                  <div className="max-h-48 space-y-1 overflow-auto rounded-lg border p-2">
+                    {jstStores.map((s) => (
+                      <label key={s.id} className={`flex cursor-pointer items-center gap-2 rounded px-3 py-2 hover:bg-muted/50 ${jstStoreId === s.id ? 'bg-violet-50 ring-1 ring-violet-300' : ''}`}>
+                        <Checkbox checked={jstStoreId === s.id} onCheckedChange={() => setJstStoreId(s.id)} />
+                        <span className="text-sm font-medium">{s.name}</span>
+                        <span className="text-xs text-muted-foreground">聚水潭ID: {s.jst_shop_id}</span>
+                        {s.link_mode === 'jushuitan' && (
+                          <span className="ml-auto rounded bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-700">已关联聚水潭</span>
+                        )}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {jstError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{jstError}</div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4 py-2">
+              <div className="rounded-lg border bg-muted/30 p-4 space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="font-medium text-sm">预览结果 - {jstPreview.storeName}</p>
+                  <span className="text-xs text-muted-foreground">聚水潭ID: {jstPreview.jstShopId}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <p>获取SPU总数: <span className="font-medium">{jstPreview.totalSpus}</span></p>
+                  <p>获取SKU总数: <span className="font-medium">{jstPreview.totalSkus}</span></p>
+                  <p>匹配SPU: <span className="font-medium text-emerald-600">{jstPreview.matchedSpus}</span></p>
+                  <p>未匹配SPU: <span className="font-medium text-red-600">{jstPreview.unmatchedSpus}</span></p>
+                  <p>匹配SKU: <span className="font-medium text-emerald-600">{jstPreview.matchedSkus}</span></p>
+                  <p>未匹配SKU: <span className="font-medium text-red-600">{jstPreview.unmatchedSkus}</span></p>
+                </div>
+              </div>
+              {jstPreview.currentLinkMode === 'manual' && jstPreview.matchedSpus > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                  <strong>注意：</strong>该店铺当前为手动模式，同步后将<strong>替换</strong>该店铺所有现有店铺产品数据，且切换为聚水潭模式（SPU/SKU不可手动编辑）。
+                </div>
+              )}
+              {jstPreview.unmatchedSpuList.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-red-600">未匹配SPU ({jstPreview.unmatchedSpuList.length})</p>
+                  <div className="max-h-32 overflow-auto rounded-lg border">
+                    <table className="w-full text-xs">
+                      <thead className="bg-muted/50 sticky top-0">
+                        <tr><th className="px-3 py-1.5 text-left font-medium">SPU编码</th><th className="px-3 py-1.5 text-left font-medium">产品名称</th><th className="px-3 py-1.5 text-right font-medium">SKU数</th></tr>
+                      </thead>
+                      <tbody>
+                        {jstPreview.unmatchedSpuList.map((u, i) => (
+                          <tr key={i} className="border-t">
+                            <td className="px-3 py-1.5 font-mono">{u.spu}</td>
+                            <td className="px-3 py-1.5 text-muted-foreground">{u.name}</td>
+                            <td className="px-3 py-1.5 text-right">{u.skuCount}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+              {jstError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">{jstError}</div>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            {jstResult ? (
+              <Button onClick={() => setJstDialogOpen(false)}>关闭</Button>
+            ) : !jstPreview ? (
+              <>
+                <Button variant="outline" onClick={() => setJstDialogOpen(false)}>取消</Button>
+                <Button onClick={handleJstPreview} disabled={jstPreviewing || !jstStoreId}>
+                  {jstPreviewing ? '获取中...' : '预览聚水潭产品'}
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => { setJstPreview(null); setJstError(''); }}>返回</Button>
+                <Button onClick={handleJstSync} disabled={jstSyncing || jstPreview.matchedSpus === 0}>
+                  {jstSyncing ? '同步中...' : '确认同步'}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
