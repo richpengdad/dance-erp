@@ -65,7 +65,6 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     materials: '素材管理',
     pricing: '定价引擎',
     'package-boxes': '包装盒管理',
-    'settings': '系统设置',
     'fba-shipments': 'FBA发货',
     'import-logs': '导入记录',
     todos: '待办',

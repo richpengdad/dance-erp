@@ -1,13 +1,14 @@
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getMidPlatformToken } from '@/lib/mid-platform-auth';
 
 /**
- * 聚水潭店铺产品同步 API
+ * 聚水潭店铺产品同步 API（通过数据中台封装接口）
  * POST /api/stores/[id]/jst-sync   — 同步（dryRun=true 时仅预览）
  * DELETE /api/stores/[id]/jst-sync — 解除聚水潭关联，切换回手动模式
  */
 
-const JST_API_BASE = 'https://saas.203erp.com';
+const MID_API_BASE = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
 
 interface JstSku {
   sku: string;
@@ -55,7 +56,7 @@ async function fetchJstProducts(shopId: string, token: string): Promise<JstSpu[]
   const pageSize = 50;
 
   while (true) {
-    const res = await fetch(`${JST_API_BASE}/openapi/v1/doas/product/store/page`, {
+    const res = await fetch(`${MID_API_BASE}/openapi/v1/doas/product/store/page`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -123,21 +124,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!store) return fail('店铺不存在', 404);
     if (!store.jst_shop_id) return fail('该店铺未配置聚水潭ID，无法同步', 400);
 
-    // 2. 从数据库获取 API Token（system_configs 表）
-    const { data: configRow, error: configErr } = await client
-      .from('system_configs')
-      .select('value')
-      .eq('key', 'jst_api_token')
-      .maybeSingle();
+    // 2. 通过数据中台 OAuth2 获取 access_token
+    const token = await getMidPlatformToken();
 
-    if (configErr) throw new Error(`读取配置失败: ${configErr.message}`);
-
-    const token = configRow?.value?.trim();
-    if (!token) {
-      return fail('聚水潭API Token未配置，请在「系统管理 > 系统设置」中设置聚水潭Token', 500);
-    }
-
-    // 3. 调用聚水潭 API 获取产品
+    // 3. 调用数据中台封装的聚水潭产品接口
     const jstSpus = await fetchJstProducts(store.jst_shop_id, token);
 
     if (jstSpus.length === 0) {
