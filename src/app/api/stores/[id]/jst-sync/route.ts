@@ -144,67 +144,43 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }, '聚水潭返回0个产品');
     }
 
-    // 4. 匹配 SPU：api.spu → products.sku
-    const spuCodes = jstSpus
-      .map((s) => s.spu)
+    // 4. 匹配 SKU：api.sku → product_variants.sku（全局匹配，不依赖 SPU）
+    const allSkuCodes = jstSpus
+      .flatMap((s) => (s.skuList || []).map((sk) => sk.sku))
       .filter((v): v is string => !!v);
 
-    let productMap = new Map<string, { id: string; sku: string }>();
-    if (spuCodes.length > 0) {
-      const { data: matchedProducts } = await client
-        .from('products')
-        .select('id, sku, name')
-        .in('sku', spuCodes);
+    let variantMap = new Map<string, { id: string; product_id: string }>();
+    if (allSkuCodes.length > 0) {
+      const { data: matchedVariants } = await client
+        .from('product_variants')
+        .select('id, sku, product_id')
+        .in('sku', allSkuCodes);
 
-      productMap = new Map(
-        (matchedProducts || []).map((p: { id: string; sku: string }) => [p.sku, p])
+      variantMap = new Map(
+        (matchedVariants || []).map((v: { id: string; sku: string; product_id: string }) =>
+          [v.sku, { id: v.id, product_id: v.product_id }]
+        )
       );
     }
 
     // 5. 构建 SPU 级别匹配结果
+    // 对每个 JST SPU，检查其 SKUs 是否有匹配，从匹配的 SKU 推导 product_id
     const matchedResults: MatchedSpu[] = jstSpus.map((jstSpu) => {
-      const product = jstSpu.spu ? productMap.get(jstSpu.spu) : undefined;
-      return {
-        jstSpu,
-        productId: product?.id || null,
-        matchedSkus: (jstSpu.skuList || []).map((jstSku) => ({
-          jstSku,
-          variantId: null as string | null,
-        })),
-      };
-    });
+      const matchedSkus = (jstSpu.skuList || []).map((jstSku) => ({
+        jstSku,
+        variantId: jstSku.sku ? variantMap.get(jstSku.sku)?.id || null : null,
+      }));
 
-    // 6. 对匹配到的 SPU，进一步匹配 SKU：api.sku → product_variants.sku
-    const matchedSpuResults = matchedResults.filter((r) => r.productId);
-    if (matchedSpuResults.length > 0) {
-      const allSkuCodes = matchedSpuResults.flatMap((r) =>
-        r.matchedSkus
-          .map((mk) => mk.jstSku.sku)
-          .filter((v): v is string => !!v)
-      );
-
-      if (allSkuCodes.length > 0) {
-        const { data: matchedVariants } = await client
-          .from('product_variants')
-          .select('id, sku, product_id')
-          .in('sku', allSkuCodes);
-
-        const variantMap = new Map<string, string>();
-        for (const v of (matchedVariants || []) as Array<{
-          id: string; sku: string; product_id: string;
-        }>) {
-          variantMap.set(`${v.product_id}:${v.sku}`, v.id);
-        }
-
-        for (const r of matchedSpuResults) {
-          for (const mk of r.matchedSkus) {
-            if (!mk.jstSku.sku) continue;
-            const key = `${r.productId}:${mk.jstSku.sku}`;
-            mk.variantId = variantMap.get(key) || null;
-          }
-        }
+      // 从第一个匹配的 SKU 推导 product_id（产品管理的 SPU）
+      let productId: string | null = null;
+      const firstMatched = matchedSkus.find((mk) => mk.variantId);
+      if (firstMatched?.jstSku.sku) {
+        const v = variantMap.get(firstMatched.jstSku.sku);
+        if (v) productId = v.product_id;
       }
-    }
+
+      return { jstSpu, productId, matchedSkus };
+    });
 
     // 7. 统计
     const totalSkus = jstSpus.reduce(
@@ -212,7 +188,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
     const matchedSpuCount = matchedResults.filter((r) => r.productId).length;
     const unmatchedSpuCount = matchedResults.filter((r) => !r.productId).length;
-    const matchedSkuCount = matchedSpuResults.reduce(
+    const matchedSkuCount = matchedResults.reduce(
       (sum, r) => sum + r.matchedSkus.filter((mk) => mk.variantId).length, 0
     );
     const unmatchedSkuCount = totalSkus - matchedSkuCount;
@@ -259,10 +235,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     // 10. 创建新的 store_products + shop_product_variants
+    // 只为有匹配 SKU 的 SPU 创建记录，product_id 从匹配的 SKU 推导
     let createdSpus = 0;
     let createdSkus = 0;
 
-    for (const r of matchedSpuResults) {
+    const spuResultsWithProduct = matchedResults.filter((r) => r.productId);
+
+    for (const r of spuResultsWithProduct) {
       const spId = `sp-${id}-${r.jstSpu.spu}`
         .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
       const { error: spErr } = await client.from('store_products').insert({
