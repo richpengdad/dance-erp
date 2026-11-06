@@ -233,6 +233,7 @@ export const storeProducts = pgTable("store_products", {
   store_id: varchar("store_id", { length: 36 }).notNull(),
   product_id: varchar("product_id", { length: 36 }).notNull(),
   platform_product_id: varchar("platform_product_id", { length: 200 }),
+  shop_spu: varchar("shop_spu", { length: 200 }), // 店铺SPU（线上款式编码），聚水潭同步时填充
   listing_title: varchar("listing_title", { length: 500 }),
   listing_url: varchar("listing_url", { length: 1000 }),
   price: numeric("price", { precision: 12, scale: 2 }),

@@ -45,7 +45,7 @@ interface JstPreviewData {
   unmatchedSpus: number;
   matchedSkus: number;
   unmatchedSkus: number;
-  unmatchedSpuList: Array<{ spu: string; name: string; skuCount: number }>;
+  unmatchedSpuList: Array<{ spu: string; linkSpu: string; name: string; skuCount: number }>;
   dryRun: boolean;
 }
 
@@ -58,7 +58,7 @@ interface JstResultData {
   unmatchedSpus: number;
   matchedSkus: number;
   unmatchedSkus: number;
-  unmatchedSpuList: Array<{ spu: string; name: string; skuCount: number }>;
+  unmatchedSpuList: Array<{ spu: string; linkSpu: string; name: string; skuCount: number }>;
   createdSpus: number;
   createdSkus: number;
   syncedAt: string;
@@ -1352,11 +1352,12 @@ export default function StoreProductsPage() {
                   <div className="max-h-40 overflow-auto rounded-lg border">
                     <table className="w-full text-xs">
                       <thead className="bg-muted/50 sticky top-0">
-                        <tr><th className="px-3 py-1.5 text-left font-medium">SPU编码</th><th className="px-3 py-1.5 text-left font-medium">产品名称</th><th className="px-3 py-1.5 text-right font-medium">SKU数</th></tr>
+                        <tr><th className="px-3 py-1.5 text-left font-medium">系统款式编码</th><th className="px-3 py-1.5 text-left font-medium">线上款式编码</th><th className="px-3 py-1.5 text-left font-medium">产品名称</th><th className="px-3 py-1.5 text-right font-medium">SKU数</th></tr>
                       </thead>
                       <tbody>
                         {jstResult.unmatchedSpuList.map((u, i) => (
                           <tr key={i} className="border-t">
+                            <td className="px-3 py-1.5 font-mono text-red-600">{u.linkSpu || '-'}</td>
                             <td className="px-3 py-1.5 font-mono">{u.spu}</td>
                             <td className="px-3 py-1.5 text-muted-foreground">{u.name}</td>
                             <td className="px-3 py-1.5 text-right">{u.skuCount}</td>
@@ -1365,7 +1366,7 @@ export default function StoreProductsPage() {
                       </tbody>
                     </table>
                   </div>
-                  <p className="text-xs text-muted-foreground">未匹配的SPU表示产品管理中不存在对应编码的产品，请在产品管理中先同步产品数据。</p>
+                  <p className="text-xs text-muted-foreground">未匹配的SPU表示产品管理中不存在对应「系统款式编码」的产品，请在产品管理中先同步产品数据。</p>
                 </div>
               )}
             </div>
@@ -1423,11 +1424,12 @@ export default function StoreProductsPage() {
                   <div className="max-h-32 overflow-auto rounded-lg border">
                     <table className="w-full text-xs">
                       <thead className="bg-muted/50 sticky top-0">
-                        <tr><th className="px-3 py-1.5 text-left font-medium">SPU编码</th><th className="px-3 py-1.5 text-left font-medium">产品名称</th><th className="px-3 py-1.5 text-right font-medium">SKU数</th></tr>
+                        <tr><th className="px-3 py-1.5 text-left font-medium">系统款式编码</th><th className="px-3 py-1.5 text-left font-medium">线上款式编码</th><th className="px-3 py-1.5 text-left font-medium">产品名称</th><th className="px-3 py-1.5 text-right font-medium">SKU数</th></tr>
                       </thead>
                       <tbody>
                         {jstPreview.unmatchedSpuList.map((u, i) => (
                           <tr key={i} className="border-t">
+                            <td className="px-3 py-1.5 font-mono text-red-600">{u.linkSpu || '-'}</td>
                             <td className="px-3 py-1.5 font-mono">{u.spu}</td>
                             <td className="px-3 py-1.5 text-muted-foreground">{u.name}</td>
                             <td className="px-3 py-1.5 text-right">{u.skuCount}</td>

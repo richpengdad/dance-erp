@@ -11,14 +11,15 @@ import { getMidPlatformToken } from '@/lib/mid-platform-auth';
 const MID_API_BASE = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
 
 interface JstSku {
-  sku: string;
-  shopSku: string;
+  sku: string;              // 线上商品编码 → 店铺SKU (shop_sku)
+  shopSku: string;          // 平台店铺商品编码
   enabled: boolean;
   propertiesValue: string | null;
   pic: string | null;
   shopPrice: number | null;
   outerSkuCode: string | null;
   type: number;
+  linkSku: string | null;   // 系统商品编码 → 匹配 product_variants.sku
 }
 
 interface JstSpu {
@@ -26,8 +27,9 @@ interface JstSpu {
   shopId: number;
   name: string;
   channel: string;
-  spu: string;
-  shopSpu: string;
+  spu: string;              // 线上款式编码 → 店铺SPU (shop_spu, 非必填)
+  shopSpu: string;          // 平台店铺款式编码
+  linkSpu: string | null;   // 系统款式编码 → 匹配 products.sku
   modified: string;
   enabled: boolean;
   created: string;
@@ -144,20 +146,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }, '聚水潭返回0个产品');
     }
 
-    // 4. 匹配 SPU → products.sku
-    const spuCodes = jstSpus.map((s) => s.spu);
-    const { data: matchedProducts } = await client
-      .from('products')
-      .select('id, sku, name')
-      .in('sku', spuCodes);
+    // 4. 匹配 SPU → products.sku（使用系统款式编码 linkSpu）
+    const spuCodes = jstSpus
+      .map((s) => s.linkSpu)
+      .filter((v): v is string => !!v);
 
-    const productMap = new Map(
-      (matchedProducts || []).map((p: { id: string; sku: string }) => [p.sku, p])
-    );
+    let productMap = new Map<string, { id: string; sku: string }>();
+    if (spuCodes.length > 0) {
+      const { data: matchedProducts } = await client
+        .from('products')
+        .select('id, sku, name')
+        .in('sku', spuCodes);
+
+      productMap = new Map(
+        (matchedProducts || []).map((p: { id: string; sku: string }) => [p.sku, p])
+      );
+    }
 
     // 5. 构建 SPU 级别匹配结果
     const matchedResults: MatchedSpu[] = jstSpus.map((jstSpu) => {
-      const product = productMap.get(jstSpu.spu);
+      const product = jstSpu.linkSpu ? productMap.get(jstSpu.linkSpu) : undefined;
       return {
         jstSpu,
         productId: product?.id || null,
@@ -168,29 +176,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       };
     });
 
-    // 6. 对匹配到的 SPU，进一步匹配 SKU → product_variants.sku
+    // 6. 对匹配到的 SPU，进一步匹配 SKU → product_variants.sku（使用系统商品编码 linkSku）
     const matchedSpuResults = matchedResults.filter((r) => r.productId);
     if (matchedSpuResults.length > 0) {
       const allSkuCodes = matchedSpuResults.flatMap((r) =>
-        r.matchedSkus.map((mk) => mk.jstSku.sku)
+        r.matchedSkus
+          .map((mk) => mk.jstSku.linkSku)
+          .filter((v): v is string => !!v)
       );
 
-      const { data: matchedVariants } = await client
-        .from('product_variants')
-        .select('id, sku, product_id')
-        .in('sku', allSkuCodes);
+      if (allSkuCodes.length > 0) {
+        const { data: matchedVariants } = await client
+          .from('product_variants')
+          .select('id, sku, product_id')
+          .in('sku', allSkuCodes);
 
-      const variantMap = new Map<string, string>();
-      for (const v of (matchedVariants || []) as Array<{
-        id: string; sku: string; product_id: string;
-      }>) {
-        variantMap.set(`${v.product_id}:${v.sku}`, v.id);
-      }
+        const variantMap = new Map<string, string>();
+        for (const v of (matchedVariants || []) as Array<{
+          id: string; sku: string; product_id: string;
+        }>) {
+          variantMap.set(`${v.product_id}:${v.sku}`, v.id);
+        }
 
-      for (const r of matchedSpuResults) {
-        for (const mk of r.matchedSkus) {
-          const key = `${r.productId}:${mk.jstSku.sku}`;
-          mk.variantId = variantMap.get(key) || null;
+        for (const r of matchedSpuResults) {
+          for (const mk of r.matchedSkus) {
+            if (!mk.jstSku.linkSku) continue;
+            const key = `${r.productId}:${mk.jstSku.linkSku}`;
+            mk.variantId = variantMap.get(key) || null;
+          }
         }
       }
     }
@@ -210,6 +223,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .filter((r) => !r.productId)
       .map((r) => ({
         spu: r.jstSpu.spu,
+        linkSpu: r.jstSpu.linkSpu || '',
         name: r.jstSpu.name,
         skuCount: r.jstSpu.skuList?.length || 0,
       }));
@@ -259,6 +273,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         store_id: id,
         product_id: r.productId,
         platform_product_id: r.jstSpu.shopSpu,
+        shop_spu: r.jstSpu.spu,           // 线上款式编码 → 店铺SPU
         listing_title: r.jstSpu.name,
         listing_url: null,
         status: r.jstSpu.enabled ? 'listed' : 'unlisted',
@@ -287,7 +302,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             id: vId,
             store_product_id: spId,
             product_variant_id: mk.variantId,
-            shop_sku: mk.jstSku.shopSku,
+            shop_sku: mk.jstSku.sku,       // 线上商品编码 → 店铺SKU
             sale_price: mk.jstSku.shopPrice?.toString() || null,
             original_price: null,
             status: mk.jstSku.enabled ? 'listed' : 'unlisted',

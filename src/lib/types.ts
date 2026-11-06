@@ -178,6 +178,7 @@ export interface StoreProduct {
   store_id: string;
   product_id: string;
   platform_product_id: string | null;
+  shop_spu: string | null;
   listing_title: string | null;
   listing_url: string | null;
   price: string | null;

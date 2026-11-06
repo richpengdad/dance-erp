@@ -203,6 +203,7 @@ CREATE TABLE IF NOT EXISTS store_products (
     store_id        VARCHAR(36) NOT NULL,
     product_id      VARCHAR(36) NOT NULL,
     platform_product_id VARCHAR(100),
+    shop_spu         VARCHAR(200),
     listing_title   VARCHAR(500),
     listing_url     TEXT,
     listing_status  VARCHAR(20) NOT NULL DEFAULT 'draft',
