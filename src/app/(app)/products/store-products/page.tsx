@@ -46,6 +46,7 @@ interface JstPreviewData {
   matchedSkus: number;
   unmatchedSkus: number;
   unmatchedSpuList: Array<{ spu: string; name: string; skuCount: number }>;
+  unmatchedSkuList: Array<{ sku: string; shopSku: string; spu: string; name: string; propertiesValue: string }>;
   dryRun: boolean;
 }
 
@@ -59,6 +60,7 @@ interface JstResultData {
   matchedSkus: number;
   unmatchedSkus: number;
   unmatchedSpuList: Array<{ spu: string; name: string; skuCount: number }>;
+  unmatchedSkuList: Array<{ sku: string; shopSku: string; spu: string; name: string; propertiesValue: string }>;
   createdSpus: number;
   createdSkus: number;
   syncedAt: string;
@@ -156,6 +158,8 @@ export default function StoreProductsPage() {
   const [jstPreview, setJstPreview] = useState<JstPreviewData | null>(null);
   const [jstResult, setJstResult] = useState<JstResultData | null>(null);
   const [jstError, setJstError] = useState('');
+  const [unmatchedSkuDialogOpen, setUnmatchedSkuDialogOpen] = useState(false);
+  const [unmatchedSkuList, setUnmatchedSkuList] = useState<Array<{ sku: string; shopSku: string; spu: string; name: string; propertiesValue: string }>>([]);
 
   const storeIdsParam = storeFilter.length > 0 ? storeFilter.join(',') : undefined;
   const listStoreCurrency = stores.find((s) => s.id === listStoreId)?.currency || 'USD';
@@ -1345,6 +1349,12 @@ export default function StoreProductsPage() {
                   <p>导入SPU: <span className="font-medium text-emerald-600">{jstResult.createdSpus}</span></p>
                   <p>导入SKU: <span className="font-medium text-emerald-600">{jstResult.createdSkus}</span></p>
                 </div>
+                {jstResult.unmatchedSkus > 0 && jstResult.unmatchedSkuList && jstResult.unmatchedSkuList.length > 0 && (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-red-600">未匹配SKU: {jstResult.unmatchedSkus}</span>
+                    <Button variant="link" className="h-auto p-0 text-xs text-red-600 underline" onClick={() => { setUnmatchedSkuList(jstResult.unmatchedSkuList); setUnmatchedSkuDialogOpen(true); }}>查看列表</Button>
+                  </div>
+                )}
               </div>
               {jstResult.unmatchedSpuList.length > 0 && (
                 <div className="space-y-2">
@@ -1409,7 +1419,11 @@ export default function StoreProductsPage() {
                   <p>匹配SPU: <span className="font-medium text-emerald-600">{jstPreview.matchedSpus}</span></p>
                   <p>未匹配SPU: <span className="font-medium text-red-600">{jstPreview.unmatchedSpus}</span></p>
                   <p>匹配SKU: <span className="font-medium text-emerald-600">{jstPreview.matchedSkus}</span></p>
-                  <p>未匹配SKU: <span className="font-medium text-red-600">{jstPreview.unmatchedSkus}</span></p>
+                  <p>未匹配SKU: <span className="font-medium text-red-600">{jstPreview.unmatchedSkus}</span>
+                    {jstPreview.unmatchedSkus > 0 && jstPreview.unmatchedSkuList && (
+                      <Button variant="link" className="h-auto p-0 ml-1 text-xs text-red-600 underline" onClick={() => { setUnmatchedSkuList(jstPreview.unmatchedSkuList); setUnmatchedSkuDialogOpen(true); }}>查看列表</Button>
+                    )}
+                  </p>
                 </div>
               </div>
               {jstPreview.currentLinkMode === 'manual' && jstPreview.matchedSpus > 0 && (
@@ -1462,6 +1476,45 @@ export default function StoreProductsPage() {
                 </Button>
               </>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Unmatched SKU Detail Dialog */}
+      <Dialog open={unmatchedSkuDialogOpen} onOpenChange={setUnmatchedSkuDialogOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>未匹配SKU列表 ({unmatchedSkuList.length})</DialogTitle>
+            <DialogDescription>
+              以下SKU在产品管理中未找到对应的商品编码，无法建立关联关系。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-auto rounded-lg border">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/50 sticky top-0">
+                <tr>
+                  <th className="px-3 py-2 text-left font-medium">SKU编码</th>
+                  <th className="px-3 py-2 text-left font-medium">店铺SKU</th>
+                  <th className="px-3 py-2 text-left font-medium">所属SPU</th>
+                  <th className="px-3 py-2 text-left font-medium">产品名称</th>
+                  <th className="px-3 py-2 text-left font-medium">规格属性</th>
+                </tr>
+              </thead>
+              <tbody>
+                {unmatchedSkuList.map((u, i) => (
+                  <tr key={i} className="border-t hover:bg-muted/30">
+                    <td className="px-3 py-2 font-mono text-red-600">{u.sku}</td>
+                    <td className="px-3 py-2 font-mono text-muted-foreground">{u.shopSku}</td>
+                    <td className="px-3 py-2 font-mono text-muted-foreground">{u.spu}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{u.name}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{u.propertiesValue}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setUnmatchedSkuDialogOpen(false)}>关闭</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

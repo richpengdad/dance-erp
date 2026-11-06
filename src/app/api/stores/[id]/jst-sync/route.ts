@@ -201,6 +201,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         skuCount: r.jstSpu.skuList?.length || 0,
       }));
 
+    const unmatchedSkuList = matchedResults.flatMap((r) =>
+      r.matchedSkus
+        .filter((mk) => !mk.variantId)
+        .map((mk) => ({
+          sku: mk.jstSku.sku,
+          shopSku: mk.jstSku.shopSku,
+          spu: r.jstSpu.spu,
+          name: r.jstSpu.name,
+          propertiesValue: mk.jstSku.propertiesValue || '',
+        }))
+    );
+
     // 8. dryRun：仅返回预览
     if (dryRun) {
       return ok({
@@ -214,6 +226,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         matchedSkus: matchedSkuCount,
         unmatchedSkus: unmatchedSkuCount,
         unmatchedSpuList,
+        unmatchedSkuList,
         dryRun: true,
       });
     }
@@ -313,6 +326,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       matchedSkus: matchedSkuCount,
       unmatchedSkus: unmatchedSkuCount,
       unmatchedSpuList,
+      unmatchedSkuList,
       createdSpus,
       createdSkus,
       syncedAt: new Date().toISOString(),
