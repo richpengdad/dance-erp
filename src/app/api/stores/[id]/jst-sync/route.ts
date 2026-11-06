@@ -11,15 +11,14 @@ import { getMidPlatformToken } from '@/lib/mid-platform-auth';
 const MID_API_BASE = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
 
 interface JstSku {
-  sku: string;              // 线上商品编码 → 店铺SKU (shop_sku)
-  shopSku: string;          // 平台店铺商品编码
+  sku: string;              // 线上商品编码 → 匹配 product_variants.sku
+  shopSku: string;          // 平台店铺商品编码 → 店铺SKU (shop_sku)
   enabled: boolean;
   propertiesValue: string | null;
   pic: string | null;
   shopPrice: number | null;
   outerSkuCode: string | null;
   type: number;
-  linkSku: string | null;   // 系统商品编码 → 匹配 product_variants.sku
 }
 
 interface JstSpu {
@@ -27,9 +26,8 @@ interface JstSpu {
   shopId: number;
   name: string;
   channel: string;
-  spu: string;              // 线上款式编码 → 店铺SPU (shop_spu, 非必填)
-  shopSpu: string;          // 平台店铺款式编码
-  linkSpu: string | null;   // 系统款式编码 → 匹配 products.sku
+  spu: string;              // 线上款式编码 → 匹配 products.sku
+  shopSpu: string;          // 平台店铺款式编码 → 店铺SPU (shop_spu)
   modified: string;
   enabled: boolean;
   created: string;
@@ -146,9 +144,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       }, '聚水潭返回0个产品');
     }
 
-    // 4. 匹配 SPU → products.sku（使用系统款式编码 linkSpu）
+    // 4. 匹配 SPU：api.spu → products.sku
     const spuCodes = jstSpus
-      .map((s) => s.linkSpu)
+      .map((s) => s.spu)
       .filter((v): v is string => !!v);
 
     let productMap = new Map<string, { id: string; sku: string }>();
@@ -165,7 +163,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
     // 5. 构建 SPU 级别匹配结果
     const matchedResults: MatchedSpu[] = jstSpus.map((jstSpu) => {
-      const product = jstSpu.linkSpu ? productMap.get(jstSpu.linkSpu) : undefined;
+      const product = jstSpu.spu ? productMap.get(jstSpu.spu) : undefined;
       return {
         jstSpu,
         productId: product?.id || null,
@@ -176,12 +174,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       };
     });
 
-    // 6. 对匹配到的 SPU，进一步匹配 SKU → product_variants.sku（使用系统商品编码 linkSku）
+    // 6. 对匹配到的 SPU，进一步匹配 SKU：api.sku → product_variants.sku
     const matchedSpuResults = matchedResults.filter((r) => r.productId);
     if (matchedSpuResults.length > 0) {
       const allSkuCodes = matchedSpuResults.flatMap((r) =>
         r.matchedSkus
-          .map((mk) => mk.jstSku.linkSku)
+          .map((mk) => mk.jstSku.sku)
           .filter((v): v is string => !!v)
       );
 
@@ -200,8 +198,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
         for (const r of matchedSpuResults) {
           for (const mk of r.matchedSkus) {
-            if (!mk.jstSku.linkSku) continue;
-            const key = `${r.productId}:${mk.jstSku.linkSku}`;
+            if (!mk.jstSku.sku) continue;
+            const key = `${r.productId}:${mk.jstSku.sku}`;
             mk.variantId = variantMap.get(key) || null;
           }
         }
@@ -223,7 +221,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .filter((r) => !r.productId)
       .map((r) => ({
         spu: r.jstSpu.spu,
-        linkSpu: r.jstSpu.linkSpu || '',
         name: r.jstSpu.name,
         skuCount: r.jstSpu.skuList?.length || 0,
       }));
@@ -273,7 +270,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         store_id: id,
         product_id: r.productId,
         platform_product_id: r.jstSpu.shopSpu,
-        shop_spu: r.jstSpu.spu,           // 线上款式编码 → 店铺SPU
+        shop_spu: r.jstSpu.shopSpu,         // 平台店铺款式编码 → 店铺SPU
         listing_title: r.jstSpu.name,
         listing_url: null,
         status: r.jstSpu.enabled ? 'listed' : 'unlisted',
@@ -294,7 +291,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
       for (const mk of r.matchedSkus) {
         if (!mk.variantId) continue;
-        const vId = `spv-${spId}-${mk.jstSku.sku}`
+        const vId = `spv-${spId}-${mk.jstSku.shopSku}`
           .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
         const { error: vErr } = await client
           .from('shop_product_variants')
@@ -302,7 +299,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             id: vId,
             store_product_id: spId,
             product_variant_id: mk.variantId,
-            shop_sku: mk.jstSku.sku,       // 线上商品编码 → 店铺SKU
+            shop_sku: mk.jstSku.shopSku,     // 平台店铺商品编码 → 店铺SKU
             sale_price: mk.jstSku.shopPrice?.toString() || null,
             original_price: null,
             status: mk.jstSku.enabled ? 'listed' : 'unlisted',
@@ -312,7 +309,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
         if (vErr) {
           console.error(
-            `[JST-Sync] variant 失败: ${vErr.message}, sku=${mk.jstSku.sku}`
+            `[JST-Sync] variant 失败: ${vErr.message}, shopSku=${mk.jstSku.shopSku}`
           );
         } else {
           createdSkus++;
