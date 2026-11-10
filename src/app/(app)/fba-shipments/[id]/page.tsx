@@ -70,6 +70,14 @@ export default function FbaShipmentDetailPage() {
   const [remapSelected, setRemapSelected] = useState<string | null>(null);
   const [remapSaving, setRemapSaving] = useState(false);
 
+  // Invoice dialog state
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [invoiceGenerating, setInvoiceGenerating] = useState(false);
+  const [invoiceHeader, setInvoiceHeader] = useState({ address: '', amazonRef: '', fbaId: '' });
+  const [invoiceProducts, setInvoiceProducts] = useState<Array<{ nameCn: string; nameEn: string; hsCode: string; unitPrice: string; brandType: string; model: string; material: string; purpose: string; hasBattery: string; purchaseValue: string }>>([]);
+  const [invoiceSummary, setInvoiceSummary] = useState({ totalBoxes: '', totalQty: '', totalValue: '', totalNetWeight: '', totalGrossWeight: '', cbm: '', warehouseCode: '' });
+  const [invoiceBoxIds, setInvoiceBoxIds] = useState<string[]>([]);
+
   // Manual add product state
   const [addProductOpen, setAddProductOpen] = useState(false);
   const [addProductSearch, setAddProductSearch] = useState('');
@@ -477,6 +485,136 @@ export default function FbaShipmentDetailPage() {
     }
   };
 
+  // Invoice: open dialog with pre-filled data from boxes
+  const handleOpenInvoice = () => {
+    // Pre-fill box IDs from boxes
+    const boxIdList = boxes
+      .map((b) => b.box_no)
+      .filter(Boolean)
+      .map((no, idx) => {
+        // Generate FBA box ID format: {fbaId}U{sequence}
+        const seq = String(idx + 1).padStart(6, '0');
+        return `${shipment?.shipment_no || 'FBA'}U${seq}`;
+      });
+    setInvoiceBoxIds(boxIdList);
+
+    // Pre-fill summary from shipment data
+    const totalBoxes = boxes.length;
+    const totalQty = items.reduce((sum, it) => sum + (Number(it.actual_qty) || 0), 0);
+    const totalGrossWeight = boxes.reduce((sum, b) => sum + (Number(b.weight_kg) || 0), 0);
+    const totalNetWeight = totalGrossWeight > 0 ? totalGrossWeight * 0.95 : 0; // estimate: 95% of gross
+    const totalVolume = boxes.reduce((sum, b) => {
+      const l = Number(b.length_cm) || 0;
+      const w = Number(b.width_cm) || 0;
+      const h = Number(b.height_cm) || 0;
+      return sum + (l * w * h) / 1_000_000; // cm³ → m³ (CBM)
+    }, 0);
+
+    setInvoiceHeader({
+      address: '',
+      amazonRef: '',
+      fbaId: shipment?.shipment_no || '',
+    });
+
+    // Pre-fill products from items (unique by product_name)
+    const seenNames = new Set<string>();
+    const productRows = items
+      .filter((it) => {
+        const name = it.product_name || it.merchant_sku || '';
+        if (seenNames.has(name)) return false;
+        seenNames.add(name);
+        return true;
+      })
+      .map((it) => ({
+        nameCn: it.product_name || '',
+        nameEn: '',
+        hsCode: '',
+        unitPrice: '',
+        brandType: '1',
+        model: '',
+        material: '',
+        purpose: 'Dancing',
+        hasBattery: '否',
+        purchaseValue: '',
+      }));
+
+    setInvoiceProducts(productRows);
+
+    setInvoiceSummary({
+      totalBoxes: String(totalBoxes),
+      totalQty: String(totalQty),
+      totalValue: '',
+      totalNetWeight: totalNetWeight ? String(Math.round(totalNetWeight)) : '',
+      totalGrossWeight: totalGrossWeight ? String(Math.round(totalGrossWeight)) : '',
+      cbm: totalVolume ? totalVolume.toFixed(3) : '',
+      warehouseCode: '',
+    });
+
+    setInvoiceOpen(true);
+  };
+
+  const handleAddInvoiceProduct = () => {
+    setInvoiceProducts([...invoiceProducts, { nameCn: '', nameEn: '', hsCode: '', unitPrice: '', brandType: '1', model: '', material: '', purpose: 'Dancing', hasBattery: '否', purchaseValue: '' }]);
+  };
+
+  const handleRemoveInvoiceProduct = (idx: number) => {
+    setInvoiceProducts(invoiceProducts.filter((_, i) => i !== idx));
+  };
+
+  const handleGenerateInvoice = async () => {
+    if (!invoiceProducts.length) {
+      alert('至少需要一条产品信息');
+      return;
+    }
+    setInvoiceGenerating(true);
+    const res = await apiCall<{ fileName: string; size: number; data: string }>(`/api/fba-shipments/${id}/generate-invoice`, 'POST', {
+      address: invoiceHeader.address,
+      amazonRef: invoiceHeader.amazonRef,
+      fbaId: invoiceHeader.fbaId,
+      products: invoiceProducts.map((p) => ({
+        nameCn: p.nameCn,
+        nameEn: p.nameEn,
+        hsCode: p.hsCode,
+        unitPrice: p.unitPrice ? Number(p.unitPrice) : null,
+        brandType: p.brandType ? Number(p.brandType) : null,
+        model: p.model,
+        material: p.material,
+        purpose: p.purpose,
+        hasBattery: p.hasBattery,
+        purchaseValue: p.purchaseValue ? Number(p.purchaseValue) : null,
+      })),
+      summary: {
+        totalBoxes: invoiceSummary.totalBoxes ? Number(invoiceSummary.totalBoxes) : null,
+        totalQty: invoiceSummary.totalQty ? Number(invoiceSummary.totalQty) : null,
+        totalValue: invoiceSummary.totalValue ? Number(invoiceSummary.totalValue) : null,
+        totalNetWeight: invoiceSummary.totalNetWeight ? Number(invoiceSummary.totalNetWeight) : null,
+        totalGrossWeight: invoiceSummary.totalGrossWeight ? Number(invoiceSummary.totalGrossWeight) : null,
+        cbm: invoiceSummary.cbm ? Number(invoiceSummary.cbm) : null,
+        warehouseCode: invoiceSummary.warehouseCode,
+      },
+      boxIds: invoiceBoxIds,
+    });
+    setInvoiceGenerating(false);
+    if (res.success && res.data) {
+      // Download the generated file
+      const blob = new Blob([Uint8Array.from(atob(res.data.data), (c) => c.charCodeAt(0))], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.data.fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      setInvoiceOpen(false);
+      await loadDetail();
+      setActiveTab('files');
+    } else {
+      alert(res.error || '生成发票失败');
+    }
+  };
+
   const handleDownload = (file: GeneratedFile) => {
     const isXls = file.name.endsWith('.xls');
     const blob = new Blob([Uint8Array.from(atob(file.data), (c) => c.charCodeAt(0))], {
@@ -533,6 +671,9 @@ export default function FbaShipmentDetailPage() {
         </Button>
         <Button variant="outline" size="sm" onClick={handleGenerate} disabled={generating || items.length === 0}>
           {generating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发货文件</>}
+        </Button>
+        <Button variant="outline" size="sm" onClick={handleOpenInvoice} disabled={boxes.length === 0}>
+          <FileSpreadsheet className="h-4 w-4 mr-1" />生成发票
         </Button>
       </div>
 
@@ -803,7 +944,7 @@ export default function FbaShipmentDetailPage() {
                     <tr key={file.name} className="border-b border-border/50 hover:bg-muted/20">
                       <td className="py-2 px-3 font-mono text-xs">{file.name}</td>
                       <td className="py-2 px-3">
-                        {file.type === 'amazon' ? '亚马逊上传' : file.type === 'jushuitan' ? '聚水潭上传' : '标签组'}
+                        {file.type === 'amazon' ? '亚马逊上传' : file.type === 'jushuitan' ? '聚水潭上传' : file.type === 'invoice' ? '海运发票' : '标签组'}
                       </td>
                       <td className="py-2 px-3 text-xs">{(file.size / 1024).toFixed(1)} KB</td>
                       <td className="py-2 px-3 text-right">
@@ -1270,6 +1411,124 @@ export default function FbaShipmentDetailPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setPreviewFile(null)}>关闭</Button>
             {previewFile && <Button onClick={() => handleDownload(previewFile)}><Download className="h-4 w-4 mr-1" />下载</Button>}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Invoice Dialog */}
+      <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
+        <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>生成海运发票</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {/* Header info */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-3">
+                <label className="text-sm font-medium mb-1 block">派送地址</label>
+                <textarea value={invoiceHeader.address} onChange={(e) => setInvoiceHeader({ ...invoiceHeader, address: e.target.value })} placeholder="如: SMF3 - Stockton, CA&#10;US" rows={2} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">Amazon Reference</label>
+                <input value={invoiceHeader.amazonRef} onChange={(e) => setInvoiceHeader({ ...invoiceHeader, amazonRef: e.target.value })} placeholder="如: 2Z9NYDVB" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">FBA ID</label>
+                <input value={invoiceHeader.fbaId} onChange={(e) => setInvoiceHeader({ ...invoiceHeader, fbaId: e.target.value })} placeholder="如: FBA19P7T6KGP" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">仓库代码</label>
+                <input value={invoiceSummary.warehouseCode} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, warehouseCode: e.target.value })} placeholder="如: SMF3" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+            </div>
+
+            {/* Summary */}
+            <div className="rounded-lg border border-border p-3 bg-muted/30">
+              <div className="text-sm font-medium mb-2">汇总信息</div>
+              <div className="grid grid-cols-7 gap-2">
+                <div>
+                  <label className="text-xs text-muted-foreground">总箱数</label>
+                  <input value={invoiceSummary.totalBoxes} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, totalBoxes: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">总数量</label>
+                  <input value={invoiceSummary.totalQty} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, totalQty: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">申报总价USD</label>
+                  <input value={invoiceSummary.totalValue} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, totalValue: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">总净重(kg)</label>
+                  <input value={invoiceSummary.totalNetWeight} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, totalNetWeight: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">总毛重(kg)</label>
+                  <input value={invoiceSummary.totalGrossWeight} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, totalGrossWeight: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">CBM</label>
+                  <input value={invoiceSummary.cbm} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, cbm: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
+                </div>
+                <div>
+                  <label className="text-xs text-muted-foreground">箱号列表</label>
+                  <div className="text-xs text-muted-foreground mt-1">{invoiceBoxIds.length} 个箱号</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Product rows */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium">产品明细</span>
+                <Button variant="outline" size="sm" onClick={handleAddInvoiceProduct}>
+                  <Plus className="h-3.5 w-3.5 mr-1" />添加产品
+                </Button>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-border">
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/50">
+                    <tr className="border-b border-border">
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">中文品名</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">英文品名</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">海关编码</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">申报单价</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">品牌类型</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">型号</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">材料成分</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">用途</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">带电</th>
+                      <th className="py-1.5 px-2 text-left font-medium text-muted-foreground whitespace-nowrap">采购货值</th>
+                      <th className="py-1.5 px-1"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoiceProducts.map((p, idx) => (
+                      <tr key={idx} className="border-b border-border/30">
+                        <td className="py-1 px-1"><input value={p.nameCn} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], nameCn: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full min-w-[80px] rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.nameEn} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], nameEn: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full min-w-[100px] rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.hsCode} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], hsCode: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full min-w-[100px] rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.unitPrice} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], unitPrice: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-16 rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.brandType} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], brandType: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-16 rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.model} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], model: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full min-w-[80px] rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.material} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], material: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full min-w-[80px] rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.purpose} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], purpose: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-20 rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.hasBattery} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], hasBattery: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-12 rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><input value={p.purchaseValue} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], purchaseValue: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-20 rounded border border-input bg-background px-1.5 text-xs" /></td>
+                        <td className="py-1 px-1"><button onClick={() => handleRemoveInvoiceProduct(idx)} className="text-red-500 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">已自动预填产品名称和汇总数据，其余字段请手动填写</div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setInvoiceOpen(false)}>取消</Button>
+            <Button onClick={handleGenerateInvoice} disabled={invoiceGenerating || invoiceProducts.length === 0}>
+              {invoiceGenerating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发票</>}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
