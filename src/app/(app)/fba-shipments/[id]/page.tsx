@@ -1417,18 +1417,18 @@ export default function FbaShipmentDetailPage() {
 
       {/* Invoice Dialog */}
       <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
-        <DialogContent className="w-[95vw] max-w-6xl max-h-[90vh] flex flex-col overflow-hidden gap-0 p-0">
+        <DialogContent className="w-[95vw] max-w-3xl max-h-[90vh] flex flex-col overflow-hidden gap-0 p-0">
           <DialogHeader className="px-6 py-4 border-b border-border shrink-0">
             <DialogTitle>生成海运发票</DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
             {/* Header info */}
-            <div className="grid grid-cols-4 gap-3">
-              <div className="col-span-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
                 <label className="text-sm font-medium mb-1 block">派送地址</label>
                 <textarea value={invoiceHeader.address} onChange={(e) => setInvoiceHeader({ ...invoiceHeader, address: e.target.value })} placeholder="如: SMF3 - Stockton, CA US" rows={2} className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
               </div>
-              <div className="col-span-2">
+              <div>
                 <label className="text-sm font-medium mb-1 block">Amazon Reference</label>
                 <input value={invoiceHeader.amazonRef} onChange={(e) => setInvoiceHeader({ ...invoiceHeader, amazonRef: e.target.value })} placeholder="如: 2Z9NYDVB" className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm" />
               </div>
@@ -1445,7 +1445,7 @@ export default function FbaShipmentDetailPage() {
             {/* Summary */}
             <div className="rounded-lg border border-border p-3 bg-muted/30">
               <div className="text-sm font-medium mb-2">汇总信息</div>
-              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                 <div>
                   <label className="text-xs text-muted-foreground">总箱数</label>
                   <input value={invoiceSummary.totalBoxes} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, totalBoxes: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
@@ -1471,13 +1471,13 @@ export default function FbaShipmentDetailPage() {
                   <input value={invoiceSummary.cbm} onChange={(e) => setInvoiceSummary({ ...invoiceSummary, cbm: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-sm" />
                 </div>
                 <div>
-                  <label className="text-xs text-muted-foreground">箱号列表</label>
-                  <div className="text-xs text-muted-foreground mt-1">{invoiceBoxIds.length} 个箱号</div>
+                  <label className="text-xs text-muted-foreground">箱号</label>
+                  <div className="text-xs text-muted-foreground mt-1.5">{invoiceBoxIds.length} 个</div>
                 </div>
               </div>
             </div>
 
-            {/* Product rows */}
+            {/* Product cards */}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium">产品明细</span>
@@ -1485,41 +1485,57 @@ export default function FbaShipmentDetailPage() {
                   <Plus className="h-3.5 w-3.5 mr-1" />添加产品
                 </Button>
               </div>
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full text-xs border-collapse">
-                  <thead className="bg-muted/50 sticky top-0 z-10">
-                    <tr className="border-b border-border">
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[120px]">中文品名</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[140px]">英文品名</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[100px]">海关编码</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[80px]">申报单价</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[80px]">品牌类型</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[100px]">型号</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[100px]">材料成分</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[80px]">用途</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[60px]">带电</th>
-                      <th className="py-2 px-2 text-left font-medium text-muted-foreground whitespace-nowrap min-w-[80px]">采购货值</th>
-                      <th className="py-2 px-1 w-8"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {invoiceProducts.map((p, idx) => (
-                      <tr key={idx} className="border-b border-border/30">
-                        <td className="py-1 px-1"><input value={p.nameCn} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], nameCn: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.nameEn} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], nameEn: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.hsCode} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], hsCode: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.unitPrice} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], unitPrice: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-16 rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.brandType} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], brandType: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-16 rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.model} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], model: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.material} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], material: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-full rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.purpose} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], purpose: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-20 rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.hasBattery} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], hasBattery: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-12 rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><input value={p.purchaseValue} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], purchaseValue: e.target.value }; setInvoiceProducts(arr); }} className="h-7 w-20 rounded border border-input bg-background px-1.5 text-xs" /></td>
-                        <td className="py-1 px-1"><button onClick={() => handleRemoveInvoiceProduct(idx)} className="text-red-500 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="space-y-2">
+                {invoiceProducts.map((p, idx) => (
+                  <div key={idx} className="rounded-lg border border-border p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-muted-foreground">产品 {idx + 1}</span>
+                      <button onClick={() => handleRemoveInvoiceProduct(idx)} className="text-red-500 hover:text-red-700"><Trash2 className="h-3.5 w-3.5" /></button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">中文品名</label>
+                        <input value={p.nameCn} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], nameCn: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">英文品名</label>
+                        <input value={p.nameEn} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], nameEn: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">海关编码</label>
+                        <input value={p.hsCode} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], hsCode: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">申报单价</label>
+                        <input value={p.unitPrice} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], unitPrice: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">品牌类型</label>
+                        <input value={p.brandType} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], brandType: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">型号</label>
+                        <input value={p.model} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], model: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">材料成分</label>
+                        <input value={p.material} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], material: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">用途</label>
+                        <input value={p.purpose} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], purpose: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">是否带电</label>
+                        <input value={p.hasBattery} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], hasBattery: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground mb-0.5 block">采购货值</label>
+                        <input value={p.purchaseValue} onChange={(e) => { const arr = [...invoiceProducts]; arr[idx] = { ...arr[idx], purchaseValue: e.target.value }; setInvoiceProducts(arr); }} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
               <div className="mt-1 text-xs text-muted-foreground">已自动预填产品名称和汇总数据，其余字段请手动填写</div>
             </div>
