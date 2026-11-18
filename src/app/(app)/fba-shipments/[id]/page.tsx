@@ -663,6 +663,22 @@ export default function FbaShipmentDetailPage() {
     URL.revokeObjectURL(url);
   };
 
+  // Confirm pickup - just change status, no form
+  const handleConfirmPickUp = async () => {
+    setStatusSaving(true);
+    try {
+      await apiCall(`/api/fba-shipments/${id}`, 'PUT', {
+        status: 'picked_up',
+        picked_up_at: new Date().toISOString(),
+      });
+      await loadDetail();
+    } catch (e) {
+      alert('操作失败: ' + (e as Error).message);
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
   // Open logistics dialog with pre-filled data
   const handleOpenLogistics = () => {
     if (shipment) {
@@ -683,12 +699,11 @@ export default function FbaShipmentDetailPage() {
     setLogisticsOpen(true);
   };
 
-  // Save logistics cost + set status to picked_up
+  // Save logistics cost only (does NOT change status)
   const handleSaveLogistics = async () => {
     setLogisticsSaving(true);
     try {
       await apiCall(`/api/fba-shipments/${id}`, 'PUT', {
-        status: 'picked_up',
         ...logisticsForm,
         freight_pieces: logisticsForm.freight_pieces ? Number(logisticsForm.freight_pieces) : null,
         chargeable_weight: logisticsForm.chargeable_weight || null,
@@ -805,8 +820,8 @@ export default function FbaShipmentDetailPage() {
               <FileSpreadsheet className="h-4 w-4 mr-1" />生成发票
             </Button>
             {shipment.status === 'boxed' && (
-              <Button variant="default" size="sm" onClick={handleOpenLogistics} className="bg-amber-600 hover:bg-amber-700">
-                <Package className="h-4 w-4 mr-1" />确认提货
+              <Button variant="default" size="sm" onClick={handleConfirmPickUp} disabled={statusSaving} className="bg-amber-600 hover:bg-amber-700">
+                {statusSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />处理中...</> : <><Package className="h-4 w-4 mr-1" />确认提货</>}
               </Button>
             )}
           </>
@@ -1819,23 +1834,12 @@ export default function FbaShipmentDetailPage() {
               <textarea value={logisticsForm.freight_remark} rows={2} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_remark: e.target.value })}
                 className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
             </div>
-            {shipment?.status === 'boxed' && (
-              <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
-                填写货代成本后，发货单状态将变为「已提货」，基础信息将被锁定不可再编辑
-              </div>
-            )}
           </div>
           <DialogFooter className="px-6 py-4 border-t border-border shrink-0">
             <Button variant="outline" onClick={() => setLogisticsOpen(false)}>取消</Button>
-            {shipment?.status === 'boxed' ? (
-              <Button onClick={handleSaveLogistics} disabled={logisticsSaving} className="bg-amber-600 hover:bg-amber-700">
-                {logisticsSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />保存中...</> : '确认提货'}
-              </Button>
-            ) : (
-              <Button onClick={handleUpdateLogistics} disabled={logisticsSaving}>
-                {logisticsSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />保存中...</> : '保存'}
-              </Button>
-            )}
+            <Button onClick={handleSaveLogistics} disabled={logisticsSaving}>
+              {logisticsSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />保存中...</> : '保存'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
