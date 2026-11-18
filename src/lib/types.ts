@@ -320,7 +320,7 @@ export interface FbaShipment {
   shipment_no: string;
   shop_id: string;
   company_id: string;
-  status: 'draft' | 'boxed' | 'generated' | 'shipped';
+  status: 'draft' | 'boxed' | 'picked_up' | 'arrived' | 'warehoused';
   plan_name: string;
   total_items: number;
   total_boxes: number;
@@ -329,6 +329,22 @@ export interface FbaShipment {
   total_volume_cm3: string | null;
   total_volume_in3: string | null;
   original_excel: string | null;
+  // 状态时间戳
+  picked_up_at: string | null;
+  arrived_at: string | null;
+  warehoused_at: string | null;
+  // 货代成本
+  ship_date: string | null;
+  ship_method: string | null;
+  freight_pieces: number | null;
+  chargeable_weight: string | null;
+  freight_cost_name: string | null;
+  freight_amount: string | null;
+  freight_currency: string | null;
+  freight_unit_price: string | null;
+  freight_zipcode: string | null;
+  warehouse_code: string | null;
+  freight_remark: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

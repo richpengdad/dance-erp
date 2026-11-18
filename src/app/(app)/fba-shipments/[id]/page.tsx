@@ -14,8 +14,9 @@ import { PACKAGE_TYPES } from '@/lib/fba-utils';
 const statusLabels: Record<string, { text: string; color: string }> = {
   draft: { text: '草稿', color: 'bg-gray-100 text-gray-600' },
   boxed: { text: '已装箱', color: 'bg-blue-100 text-blue-700' },
-  generated: { text: '已生成文件', color: 'bg-emerald-100 text-emerald-700' },
-  shipped: { text: '已发货', color: 'bg-purple-100 text-purple-700' },
+  picked_up: { text: '已提货', color: 'bg-amber-100 text-amber-700' },
+  arrived: { text: '已到达', color: 'bg-purple-100 text-purple-700' },
+  warehoused: { text: '已入仓', color: 'bg-emerald-100 text-emerald-700' },
 };
 
 interface GeneratedFile {
@@ -85,6 +86,23 @@ export default function FbaShipmentDetailPage() {
   const [addProductSelected, setAddProductSelected] = useState<string | null>(null);
   const [addProductForm, setAddProductForm] = useState({ merchant_sku: '', product_name: '', actual_qty: 0, units_per_box: 0 });
   const [addProductSaving, setAddProductSaving] = useState(false);
+
+  // Logistics cost dialog state
+  const [logisticsOpen, setLogisticsOpen] = useState(false);
+  const [logisticsForm, setLogisticsForm] = useState({
+    ship_date: '', ship_method: '', freight_pieces: '', chargeable_weight: '',
+    freight_cost_name: '', freight_amount: '', freight_currency: 'CNY',
+    freight_unit_price: '', freight_zipcode: '', warehouse_code: '', freight_remark: '',
+  });
+  const [logisticsSaving, setLogisticsSaving] = useState(false);
+
+  // Arrived dialog state
+  const [arrivedOpen, setArrivedOpen] = useState(false);
+  const [arrivedDate, setArrivedDate] = useState('');
+  const [statusSaving, setStatusSaving] = useState(false);
+
+  // Whether editing is locked (after picked_up)
+  const isLocked = shipment ? ['picked_up', 'arrived', 'warehoused'].includes(shipment.status) : false;
 
   useEffect(() => {
     loadDetail();
@@ -516,13 +534,13 @@ export default function FbaShipmentDetailPage() {
       fbaId: shipment?.shipment_no || '',
     });
 
-    // Pre-fill products from items (unique by product_name)
-    const seenNames = new Set<string>();
+    // Pre-fill products from items (unique by product_id / SPU level)
+    const seenProductIds = new Set<string>();
     const productRows = items
       .filter((it) => {
-        const name = it.product_name || it.merchant_sku || '';
-        if (seenNames.has(name)) return false;
-        seenNames.add(name);
+        const pid = it.product_id || it.merchant_sku || '';
+        if (seenProductIds.has(pid)) return false;
+        seenProductIds.add(pid);
         return true;
       })
       .map((it) => ({
@@ -645,6 +663,100 @@ export default function FbaShipmentDetailPage() {
     URL.revokeObjectURL(url);
   };
 
+  // Open logistics dialog with pre-filled data
+  const handleOpenLogistics = () => {
+    if (shipment) {
+      setLogisticsForm({
+        ship_date: shipment.ship_date || '',
+        ship_method: shipment.ship_method || '',
+        freight_pieces: shipment.freight_pieces ? String(shipment.freight_pieces) : String(shipment.total_boxes || ''),
+        chargeable_weight: shipment.chargeable_weight || '',
+        freight_cost_name: shipment.freight_cost_name || '',
+        freight_amount: shipment.freight_amount || '',
+        freight_currency: shipment.freight_currency || 'CNY',
+        freight_unit_price: shipment.freight_unit_price || '',
+        freight_zipcode: shipment.freight_zipcode || '',
+        warehouse_code: shipment.warehouse_code || '',
+        freight_remark: shipment.freight_remark || '',
+      });
+    }
+    setLogisticsOpen(true);
+  };
+
+  // Save logistics cost + set status to picked_up
+  const handleSaveLogistics = async () => {
+    setLogisticsSaving(true);
+    try {
+      await apiCall(`/api/fba-shipments/${id}`, 'PUT', {
+        status: 'picked_up',
+        ...logisticsForm,
+        freight_pieces: logisticsForm.freight_pieces ? Number(logisticsForm.freight_pieces) : null,
+        chargeable_weight: logisticsForm.chargeable_weight || null,
+        freight_amount: logisticsForm.freight_amount || null,
+        freight_unit_price: logisticsForm.freight_unit_price || null,
+      });
+      setLogisticsOpen(false);
+      await loadDetail();
+    } catch (e) {
+      alert('保存失败: ' + (e as Error).message);
+    } finally {
+      setLogisticsSaving(false);
+    }
+  };
+
+  // Set status to arrived
+  const handleSetArrived = async () => {
+    if (!arrivedDate) { alert('请填写到达日期'); return; }
+    setStatusSaving(true);
+    try {
+      await apiCall(`/api/fba-shipments/${id}`, 'PUT', {
+        status: 'arrived',
+        arrived_at: new Date(arrivedDate).toISOString(),
+      });
+      setArrivedOpen(false);
+      setArrivedDate('');
+      await loadDetail();
+    } catch (e) {
+      alert('操作失败: ' + (e as Error).message);
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
+  // Set status to warehoused
+  const handleSetWarehoused = async () => {
+    if (!confirm('确认此发货单已入仓（已入亚马逊仓库）？')) return;
+    setStatusSaving(true);
+    try {
+      await apiCall(`/api/fba-shipments/${id}`, 'PUT', { status: 'warehoused' });
+      await loadDetail();
+    } catch (e) {
+      alert('操作失败: ' + (e as Error).message);
+    } finally {
+      setStatusSaving(false);
+    }
+  };
+
+  // Save logistics cost only (without changing status)
+  const handleUpdateLogistics = async () => {
+    setLogisticsSaving(true);
+    try {
+      await apiCall(`/api/fba-shipments/${id}`, 'PUT', {
+        ...logisticsForm,
+        freight_pieces: logisticsForm.freight_pieces ? Number(logisticsForm.freight_pieces) : null,
+        chargeable_weight: logisticsForm.chargeable_weight || null,
+        freight_amount: logisticsForm.freight_amount || null,
+        freight_unit_price: logisticsForm.freight_unit_price || null,
+      });
+      setLogisticsOpen(false);
+      await loadDetail();
+    } catch (e) {
+      alert('保存失败: ' + (e as Error).message);
+    } finally {
+      setLogisticsSaving(false);
+    }
+  };
+
   if (loading) {
     return <div className="flex items-center justify-center py-12"><RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
   }
@@ -680,16 +792,42 @@ export default function FbaShipmentDetailPage() {
       </div>
 
       {/* Action buttons */}
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => { setEditingBoxId(null); setBoxForm({ box_no: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '' }); setBoxItems({}); setBoxOpen(true); }}>
-          <Plus className="h-4 w-4 mr-1" />添加装箱数据
-        </Button>
-        <Button variant="outline" size="sm" onClick={handleGenerate} disabled={generating || items.length === 0}>
-          {generating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发货文件</>}
-        </Button>
-        <Button variant="outline" size="sm" onClick={handleOpenInvoice} disabled={boxes.length === 0}>
-          <FileSpreadsheet className="h-4 w-4 mr-1" />生成发票
-        </Button>
+      <div className="flex flex-wrap gap-2">
+        {!isLocked && (
+          <>
+            <Button variant="outline" size="sm" onClick={() => { setEditingBoxId(null); setBoxForm({ box_no: '', weight_kg: '', length_cm: '', width_cm: '', height_cm: '' }); setBoxItems({}); setBoxOpen(true); }}>
+              <Plus className="h-4 w-4 mr-1" />添加装箱数据
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleGenerate} disabled={generating || items.length === 0}>
+              {generating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发货文件</>}
+            </Button>
+            <Button variant="outline" size="sm" onClick={handleOpenInvoice} disabled={boxes.length === 0}>
+              <FileSpreadsheet className="h-4 w-4 mr-1" />生成发票
+            </Button>
+            {shipment.status === 'boxed' && (
+              <Button variant="default" size="sm" onClick={handleOpenLogistics} className="bg-amber-600 hover:bg-amber-700">
+                <Package className="h-4 w-4 mr-1" />确认提货
+              </Button>
+            )}
+          </>
+        )}
+        {isLocked && (
+          <>
+            <Button variant="outline" size="sm" onClick={handleOpenLogistics}>
+              <FileSpreadsheet className="h-4 w-4 mr-1" />货代成本
+            </Button>
+            {shipment.status === 'picked_up' && (
+              <Button variant="default" size="sm" onClick={() => setArrivedOpen(true)} className="bg-purple-600 hover:bg-purple-700">
+                <CheckCircle2 className="h-4 w-4 mr-1" />确认到达
+              </Button>
+            )}
+            {shipment.status === 'arrived' && (
+              <Button variant="default" size="sm" onClick={handleSetWarehoused} disabled={statusSaving} className="bg-emerald-600 hover:bg-emerald-700">
+                <CheckCircle2 className="h-4 w-4 mr-1" />确认入仓
+              </Button>
+            )}
+          </>
+        )}
       </div>
 
       {/* Tabs */}
@@ -726,12 +864,19 @@ export default function FbaShipmentDetailPage() {
       {activeTab === 'items' && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleOpenBatchEdit}>
-              <Pencil className="h-4 w-4 mr-1" />编辑发货数量
-            </Button>
-            <Button variant="outline" size="sm" onClick={handleOpenAddProduct}>
-              <Plus className="h-4 w-4 mr-1" />添加产品
-            </Button>
+            {!isLocked && (
+              <>
+                <Button variant="outline" size="sm" onClick={handleOpenBatchEdit}>
+                  <Pencil className="h-4 w-4 mr-1" />编辑发货数量
+                </Button>
+                <Button variant="outline" size="sm" onClick={handleOpenAddProduct}>
+                  <Plus className="h-4 w-4 mr-1" />添加产品
+                </Button>
+              </>
+            )}
+            {isLocked && (
+              <span className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">已提货，基础信息已锁定</span>
+            )}
             <Button
               variant={showUnpackedOnly ? 'default' : 'outline'}
               size="sm"
@@ -892,18 +1037,22 @@ export default function FbaShipmentDetailPage() {
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-medium">{box.box_no}</span>
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleEditBox(box)}>
-                      <Pencil className="h-3.5 w-3.5 mr-1" />编辑
-                    </Button>
-                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { handleCopyBox(box); setBoxOpen(true); }}>
-                      <Copy className="h-3.5 w-3.5 mr-1" />复制
-                    </Button>
-                    <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleOpenMultiCopy(box)}>
-                      <Layers className="h-3.5 w-3.5 mr-1" />复制多箱
-                    </Button>
-                    <Button variant="ghost" size="sm" className="h-7 text-red-600 hover:text-red-700" onClick={() => handleDeleteBox(box.id)}>
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
+                    {!isLocked && (
+                      <>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleEditBox(box)}>
+                          <Pencil className="h-3.5 w-3.5 mr-1" />编辑
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => { handleCopyBox(box); setBoxOpen(true); }}>
+                          <Copy className="h-3.5 w-3.5 mr-1" />复制
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => handleOpenMultiCopy(box)}>
+                          <Layers className="h-3.5 w-3.5 mr-1" />复制多箱
+                        </Button>
+                        <Button variant="ghost" size="sm" className="h-7 text-red-600 hover:text-red-700" onClick={() => handleDeleteBox(box.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className="grid grid-cols-4 gap-3 text-sm">
@@ -1597,6 +1746,116 @@ export default function FbaShipmentDetailPage() {
             <Button variant="outline" onClick={() => setInvoiceOpen(false)}>取消</Button>
             <Button onClick={handleGenerateInvoice} disabled={invoiceGenerating || invoiceProducts.length === 0}>
               {invoiceGenerating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发票</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Logistics cost dialog */}
+      <Dialog open={logisticsOpen} onOpenChange={(open) => !open && setLogisticsOpen(false)}>
+        <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] flex flex-col overflow-hidden p-0" onInteractOutside={(e) => e.preventDefault()}>
+          <div className="px-6 py-4 border-b border-border shrink-0">
+            <DialogTitle>货代成本信息</DialogTitle>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-sm font-medium">发货日期</label>
+                <input type="date" value={logisticsForm.ship_date} onChange={(e) => setLogisticsForm({ ...logisticsForm, ship_date: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">发货方式</label>
+                <input value={logisticsForm.ship_method} placeholder="如：美森正班卡派" onChange={(e) => setLogisticsForm({ ...logisticsForm, ship_method: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">件数</label>
+                <input type="number" value={logisticsForm.freight_pieces} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_pieces: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">计费重 (kg)</label>
+                <input type="number" step="0.01" value={logisticsForm.chargeable_weight} onChange={(e) => setLogisticsForm({ ...logisticsForm, chargeable_weight: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">费用名</label>
+                <input value={logisticsForm.freight_cost_name} placeholder="如：海运费" onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_cost_name: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">金额</label>
+                <input type="number" step="0.01" value={logisticsForm.freight_amount} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_amount: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">币制</label>
+                <select value={logisticsForm.freight_currency} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_currency: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm">
+                  <option value="CNY">CNY</option>
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                </select>
+              </div>
+              <div>
+                <label className="text-sm font-medium">单价</label>
+                <input type="number" step="0.01" value={logisticsForm.freight_unit_price} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_unit_price: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">邮编</label>
+                <input value={logisticsForm.freight_zipcode} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_zipcode: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+              <div>
+                <label className="text-sm font-medium">仓库代码</label>
+                <input value={logisticsForm.warehouse_code} placeholder="如：SMF3" onChange={(e) => setLogisticsForm({ ...logisticsForm, warehouse_code: e.target.value })}
+                  className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+              </div>
+            </div>
+            <div>
+              <label className="text-sm font-medium">备注</label>
+              <textarea value={logisticsForm.freight_remark} rows={2} onChange={(e) => setLogisticsForm({ ...logisticsForm, freight_remark: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-input bg-background px-3 py-2 text-sm" />
+            </div>
+            {shipment?.status === 'boxed' && (
+              <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-700">
+                填写货代成本后，发货单状态将变为「已提货」，基础信息将被锁定不可再编辑
+              </div>
+            )}
+          </div>
+          <DialogFooter className="px-6 py-4 border-t border-border shrink-0">
+            <Button variant="outline" onClick={() => setLogisticsOpen(false)}>取消</Button>
+            {shipment?.status === 'boxed' ? (
+              <Button onClick={handleSaveLogistics} disabled={logisticsSaving} className="bg-amber-600 hover:bg-amber-700">
+                {logisticsSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />保存中...</> : '确认提货'}
+              </Button>
+            ) : (
+              <Button onClick={handleUpdateLogistics} disabled={logisticsSaving}>
+                {logisticsSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />保存中...</> : '保存'}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Arrived dialog */}
+      <Dialog open={arrivedOpen} onOpenChange={(open) => !open && setArrivedOpen(false)}>
+        <DialogContent className="max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+          <DialogTitle>确认到达</DialogTitle>
+          <div className="space-y-4 py-4">
+            <p className="text-sm text-muted-foreground">确认此发货单已到达境外目的地？请填写到达日期：</p>
+            <div>
+              <label className="text-sm font-medium">到达日期</label>
+              <input type="date" value={arrivedDate} onChange={(e) => setArrivedDate(e.target.value)}
+                className="mt-1 w-full h-9 rounded-lg border border-input bg-background px-3 text-sm" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setArrivedOpen(false)}>取消</Button>
+            <Button onClick={handleSetArrived} disabled={statusSaving} className="bg-purple-600 hover:bg-purple-700">
+              {statusSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />处理中...</> : '确认到达'}
             </Button>
           </DialogFooter>
         </DialogContent>

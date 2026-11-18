@@ -1,4 +1,4 @@
-import { pgTable, serial, timestamp, varchar, boolean, integer, text, jsonb, numeric, index, pgEnum, unique } from "drizzle-orm/pg-core";
+import { pgTable, serial, timestamp, varchar, boolean, integer, text, jsonb, numeric, date, index, pgEnum, unique } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
 // NOTE: Foreign keys use ON DELETE CASCADE (strong ownership) or ON DELETE SET NULL (weak refs).
@@ -406,7 +406,7 @@ export const fbaShipments = pgTable("fba_shipments", {
   shipment_no: varchar("shipment_no", { length: 50 }).notNull().unique(),
   shop_id: varchar("shop_id", { length: 36 }).notNull(),
   company_id: varchar("company_id", { length: 36 }).notNull(),
-  status: varchar("status", { length: 20 }).default("draft").notNull(), // draft | boxed | generated | shipped
+  status: varchar("status", { length: 20 }).default("draft").notNull(), // draft | boxed | picked_up | arrived | warehoused
   plan_name: varchar("plan_name", { length: 200 }).notNull(),
   total_items: integer("total_items").default(0).notNull(),
   total_boxes: integer("total_boxes").default(0).notNull(),
@@ -415,6 +415,22 @@ export const fbaShipments = pgTable("fba_shipments", {
   total_volume_cm3: numeric("total_volume_cm3", { precision: 14, scale: 2 }),
   total_volume_in3: numeric("total_volume_in3", { precision: 14, scale: 2 }),
   original_excel: varchar("original_excel", { length: 500 }),
+  // 状态时间戳
+  picked_up_at: timestamp("picked_up_at", { withTimezone: true }),
+  arrived_at: timestamp("arrived_at", { withTimezone: true }),
+  warehoused_at: timestamp("warehoused_at", { withTimezone: true }),
+  // 货代成本（已提货后填写）
+  ship_date: date("ship_date"),
+  ship_method: varchar("ship_method", { length: 100 }),
+  freight_pieces: integer("freight_pieces"),
+  chargeable_weight: numeric("chargeable_weight", { precision: 12, scale: 2 }),
+  freight_cost_name: varchar("freight_cost_name", { length: 200 }),
+  freight_amount: numeric("freight_amount", { precision: 12, scale: 2 }),
+  freight_currency: varchar("freight_currency", { length: 10 }),
+  freight_unit_price: numeric("freight_unit_price", { precision: 12, scale: 2 }),
+  freight_zipcode: varchar("freight_zipcode", { length: 20 }),
+  warehouse_code: varchar("warehouse_code", { length: 50 }),
+  freight_remark: text("freight_remark"),
   created_by: varchar("created_by", { length: 36 }),
   created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -422,6 +438,29 @@ export const fbaShipments = pgTable("fba_shipments", {
   index("fba_shipments_shop_id_idx").on(table.shop_id),
   index("fba_shipments_company_id_idx").on(table.company_id),
   index("fba_shipments_status_idx").on(table.status),
+]);
+
+// 报关费（多发货单合并报关）
+export const customsDeclarations = pgTable("customs_declarations", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  declaration_no: varchar("declaration_no", { length: 100 }),
+  total_amount: numeric("total_amount", { precision: 12, scale: 2 }),
+  currency: varchar("currency", { length: 10 }).default("CNY"),
+  declaration_date: date("declaration_date"),
+  remark: text("remark"),
+  created_by: varchar("created_by", { length: 36 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// 报关费-发货单关联
+export const customsDeclarationShipments = pgTable("customs_declaration_shipments", {
+  customs_declaration_id: varchar("customs_declaration_id", { length: 36 }).notNull(),
+  shipment_id: varchar("shipment_id", { length: 36 }).notNull(),
+  share_amount: numeric("share_amount", { precision: 12, scale: 2 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  index("cds_shipment_id_idx").on(table.shipment_id),
 ]);
 
 // FBA 发货计划明细

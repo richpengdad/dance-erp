@@ -292,6 +292,20 @@ CREATE TABLE IF NOT EXISTS fba_shipments (
     total_volume_cm3 DECIMAL(14,2),
     total_volume_in3 DECIMAL(14,2),
     original_excel  VARCHAR(500),
+    picked_up_at    TIMESTAMPTZ,
+    arrived_at      TIMESTAMPTZ,
+    warehoused_at   TIMESTAMPTZ,
+    ship_date       DATE,
+    ship_method     VARCHAR(100),
+    freight_pieces  INTEGER,
+    chargeable_weight DECIMAL(12,2),
+    freight_cost_name VARCHAR(200),
+    freight_amount  DECIMAL(12,2),
+    freight_currency VARCHAR(10),
+    freight_unit_price DECIMAL(12,2),
+    freight_zipcode VARCHAR(20),
+    warehouse_code  VARCHAR(50),
+    freight_remark  TEXT,
     created_by      VARCHAR(36),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
@@ -600,5 +614,32 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO service_role;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO anon;
+
+-- 报关费表（多发货单合并报关）
+CREATE TABLE IF NOT EXISTS customs_declarations (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    declaration_no  VARCHAR(100),
+    total_amount    DECIMAL(12,2),
+    currency        VARCHAR(10) DEFAULT 'CNY',
+    declaration_date DATE,
+    remark          TEXT,
+    created_by      VARCHAR(36),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS customs_declaration_shipments (
+    customs_declaration_id VARCHAR(36) NOT NULL REFERENCES customs_declarations(id) ON DELETE CASCADE,
+    shipment_id            VARCHAR(36) NOT NULL REFERENCES fba_shipments(id) ON DELETE CASCADE,
+    share_amount           DECIMAL(12,2),
+    created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (customs_declaration_id, shipment_id)
+);
+CREATE INDEX IF NOT EXISTS idx_cds_shipment ON customs_declaration_shipments(shipment_id);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declarations TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declarations TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declaration_shipments TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declaration_shipments TO service_role;
 
 -- 完毕

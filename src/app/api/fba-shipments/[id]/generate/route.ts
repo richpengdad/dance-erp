@@ -221,10 +221,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       },
     ];
 
-    // 更新发货计划状态 + 保存生成的文件到数据库
+    // 保存生成的文件到数据库（不改变状态，生成文件可多次操作）
     await client
       .from('fba_shipments')
-      .update({ status: 'generated', generated_files: files, updated_at: new Date().toISOString() })
+      .update({ generated_files: files, updated_at: new Date().toISOString() })
       .eq('id', id);
 
     return ok({
@@ -238,42 +238,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }, itemList.length - mappedItems.length > 0
       ? `发货文件已生成，其中聚水潭文件包含 ${mappedItems.length} 条已映射商品，${itemList.length - mappedItems.length} 条未映射商品未包含`
       : '发货文件已生成');
-
-    // 更新货件状态为 generated
-    await client.from('fba_shipments').update({ status: 'generated' }).eq('id', id);
-
-    // 自动完成装箱待办
-    try {
-      const { completeTodosBySource, createTodo } = await import('@/lib/todo-service');
-      await completeTodosBySource('fba_shipment', id, userId || 'u-admin');
-
-      // 创建待办：填写头程物流信息
-      await createTodo({
-        userId: userId || 'u-admin',
-        type: 'fba_logistics',
-        title: `FBA 货件 ${shipment.shipment_no} 待填写头程物流`,
-        subtitle: `箱单已生成，共 ${boxList.length} 箱`,
-        priority: 'high',
-        actionType: 'form',
-        linkUrl: `/fba-shipments/${id}`,
-        formFields: {
-          fields: [
-            { name: 'carrier', label: '物流商', type: 'select', required: true, options: ['DHL', 'FedEx', 'UPS', '海运专线'] },
-            { name: 'tracking_no', label: '物流单号', type: 'text', required: true },
-            { name: 'remark', label: '备注', type: 'text', required: false },
-          ],
-          submit_hint: '提交后货件状态将流转为「已发货」',
-        },
-        context: {
-          shipment_id: id,
-          shipment_no: shipment.shipment_no,
-          store_name: (shipment.shop as { name?: string } | null)?.name || '',
-          flow: { table: 'fba_shipments', id_key: 'shipment_id', set: { status: 'shipped' } },
-        },
-        sourceType: 'fba_shipment',
-        sourceId: id,
-      });
-    } catch { /* todo creation failure should not block main flow */ }
   } catch (e) {
     return fail((e as Error).message, 500);
   }

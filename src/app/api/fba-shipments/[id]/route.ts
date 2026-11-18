@@ -146,6 +146,21 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (body.status) updateData.status = body.status;
     if (body.plan_name) updateData.plan_name = body.plan_name;
 
+    // 状态时间戳自动设置
+    if (body.status === 'picked_up' && !body.picked_up_at) updateData.picked_up_at = new Date().toISOString();
+    if (body.status === 'arrived' && body.arrived_at) updateData.arrived_at = body.arrived_at;
+    if (body.status === 'warehoused') updateData.warehoused_at = new Date().toISOString();
+
+    // 货代成本字段
+    const logisticsFields = [
+      'ship_date', 'ship_method', 'freight_pieces', 'chargeable_weight',
+      'freight_cost_name', 'freight_amount', 'freight_currency',
+      'freight_unit_price', 'freight_zipcode', 'warehouse_code', 'freight_remark',
+    ];
+    for (const f of logisticsFields) {
+      if (body[f] !== undefined) updateData[f] = body[f];
+    }
+
     const { data, error } = await client
       .from('fba_shipments')
       .update(updateData)

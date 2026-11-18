@@ -11,8 +11,9 @@ import type { FbaShipment, Store } from '@/lib/types';
 const statusLabels: Record<string, { text: string; color: string }> = {
   draft: { text: '草稿', color: 'bg-gray-100 text-gray-600' },
   boxed: { text: '已装箱', color: 'bg-blue-100 text-blue-700' },
-  generated: { text: '已生成文件', color: 'bg-emerald-100 text-emerald-700' },
-  shipped: { text: '已发货', color: 'bg-purple-100 text-purple-700' },
+  picked_up: { text: '已提货', color: 'bg-amber-100 text-amber-700' },
+  arrived: { text: '已到达', color: 'bg-purple-100 text-purple-700' },
+  warehoused: { text: '已入仓', color: 'bg-emerald-100 text-emerald-700' },
 };
 
 export default function FbaShipmentsPage() {
@@ -111,8 +112,9 @@ export default function FbaShipmentsPage() {
             <option value="">全部状态</option>
             <option value="draft">草稿</option>
             <option value="boxed">已装箱</option>
-            <option value="generated">已生成文件</option>
-            <option value="shipped">已发货</option>
+            <option value="picked_up">已提货</option>
+            <option value="arrived">已到达</option>
+            <option value="warehoused">已入仓</option>
           </select>
         }
         loading={loading}
