@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, ListTodo, Bell, LayoutGrid, FileText } from 'lucide-react';
+import { LayoutDashboard, Store, Package, Globe, Link2, DollarSign, Image, Calculator, Settings, User, KeyRound, LogOut, ChevronDown, Truck, Cog, ListTodo, Bell, LayoutGrid, FileText, Layers } from 'lucide-react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +41,7 @@ const navGroups: NavGroup[] = [
     items: [
       { title: '产品管理', href: '/products/list', icon: Package },
       { title: '渠道总览', href: '/products/channel-overview', icon: LayoutGrid },
+      { title: '品牌货盘', href: '/products/brand-inventory', icon: Layers },
       { title: '店铺产品', href: '/products/store-products', icon: Link2 },
       { title: '素材管理', href: '/products/materials', icon: Image },
       { title: '定价引擎', href: '/products/pricing', icon: Calculator },

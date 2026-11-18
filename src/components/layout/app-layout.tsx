@@ -62,6 +62,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     list: '产品管理',
     'store-products': '店铺产品',
     'channel-overview': '渠道总览',
+    'brand-inventory': '品牌货盘',
     materials: '素材管理',
     pricing: '定价引擎',
     'package-boxes': '包装盒管理',
