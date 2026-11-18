@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers, Pencil, CheckCircle2, Filter, Save, AlertTriangle, Search, CopyCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { apiCall } from '@/hooks/use-api';
 import type { FbaShipment, FbaShipmentItem, FbaShipmentBox } from '@/lib/types';
@@ -95,6 +95,9 @@ export default function FbaShipmentDetailPage() {
     freight_unit_price: '', freight_zipcode: '', warehouse_code: '', freight_remark: '',
   });
   const [logisticsSaving, setLogisticsSaving] = useState(false);
+  const [showPickUpDialog, setShowPickUpDialog] = useState(false);
+  const [pickUpDate, setPickUpDate] = useState('');
+  const [pickUpSaving, setPickUpSaving] = useState(false);
 
   // Arrived dialog state
   const [arrivedOpen, setArrivedOpen] = useState(false);
@@ -663,19 +666,35 @@ export default function FbaShipmentDetailPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Confirm pickup - just change status, no form
-  const handleConfirmPickUp = async () => {
-    setStatusSaving(true);
+  // Confirm pickup - show dialog to pick date
+  const handleConfirmPickUp = () => {
+    setPickUpDate('');
+    setShowPickUpDialog(true);
+  };
+
+  const handlePickUpSubmit = async () => {
+    if (!pickUpDate) {
+      alert('请选择提货日期');
+      return;
+    }
+    const today = new Date();
+    today.setHours(23, 59, 59, 999);
+    if (new Date(pickUpDate) > today) {
+      alert('提货日期不能超过今天');
+      return;
+    }
+    setPickUpSaving(true);
     try {
       await apiCall(`/api/fba-shipments/${id}`, 'PUT', {
         status: 'picked_up',
-        picked_up_at: new Date().toISOString(),
+        picked_up_at: new Date(pickUpDate).toISOString(),
       });
+      setShowPickUpDialog(false);
       await loadDetail();
     } catch (e) {
       alert('操作失败: ' + (e as Error).message);
     } finally {
-      setStatusSaving(false);
+      setPickUpSaving(false);
     }
   };
 
@@ -820,8 +839,8 @@ export default function FbaShipmentDetailPage() {
               <FileSpreadsheet className="h-4 w-4 mr-1" />生成发票
             </Button>
             {shipment.status === 'boxed' && (
-              <Button variant="default" size="sm" onClick={handleConfirmPickUp} disabled={statusSaving} className="bg-amber-600 hover:bg-amber-700">
-                {statusSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />处理中...</> : <><Package className="h-4 w-4 mr-1" />确认提货</>}
+              <Button variant="default" size="sm" onClick={handleConfirmPickUp} className="bg-amber-600 hover:bg-amber-700">
+                <Package className="h-4 w-4 mr-1" />确认提货
               </Button>
             )}
           </>
@@ -1761,6 +1780,31 @@ export default function FbaShipmentDetailPage() {
             <Button variant="outline" onClick={() => setInvoiceOpen(false)}>取消</Button>
             <Button onClick={handleGenerateInvoice} disabled={invoiceGenerating || invoiceProducts.length === 0}>
               {invoiceGenerating ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />生成中...</> : <><FileSpreadsheet className="h-4 w-4 mr-1" />生成发票</>}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Pick up date dialog */}
+      <Dialog open={showPickUpDialog} onOpenChange={(open) => !open && setShowPickUpDialog(false)}>
+        <DialogContent className="max-w-sm" onInteractOutside={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>确认提货</DialogTitle>
+            <DialogDescription>请选择提货日期（不能超过今天）</DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <input
+              type="date"
+              value={pickUpDate}
+              max={new Date().toISOString().split('T')[0]}
+              onChange={(e) => setPickUpDate(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowPickUpDialog(false)}>取消</Button>
+            <Button onClick={handlePickUpSubmit} disabled={pickUpSaving || !pickUpDate}>
+              {pickUpSaving ? <><RefreshCw className="h-4 w-4 mr-1 animate-spin" />处理中...</> : '确认提货'}
             </Button>
           </DialogFooter>
         </DialogContent>
