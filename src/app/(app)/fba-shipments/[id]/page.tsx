@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers, Pencil, CheckCircle2, Filter, Save, AlertTriangle, Search } from 'lucide-react';
+import { ArrowLeft, Package, Box, FileSpreadsheet, Plus, Trash2, Download, Eye, RefreshCw, Copy, Layers, Pencil, CheckCircle2, Filter, Save, AlertTriangle, Search, CopyCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -553,12 +553,27 @@ export default function FbaShipmentDetailPage() {
     setInvoiceOpen(true);
   };
 
+  const [invoiceBatch, setInvoiceBatch] = useState<{ hsCode: string; brandType: string; material: string; purpose: string; hasBattery: string }>({ hsCode: '', brandType: '', material: '', purpose: '', hasBattery: '' });
+  const [batchOpen, setBatchOpen] = useState(false);
+
   const handleAddInvoiceProduct = () => {
     setInvoiceProducts([...invoiceProducts, { nameCn: '', nameEn: '', hsCode: '', unitPrice: '', brandType: '1', model: '', material: '', purpose: 'Dancing', hasBattery: '否', purchaseValue: '' }]);
   };
 
   const handleRemoveInvoiceProduct = (idx: number) => {
     setInvoiceProducts(invoiceProducts.filter((_, i) => i !== idx));
+  };
+
+  const handleApplyBatch = () => {
+    setInvoiceProducts(invoiceProducts.map((p) => ({
+      ...p,
+      ...(invoiceBatch.hsCode ? { hsCode: invoiceBatch.hsCode } : {}),
+      ...(invoiceBatch.brandType ? { brandType: invoiceBatch.brandType } : {}),
+      ...(invoiceBatch.material ? { material: invoiceBatch.material } : {}),
+      ...(invoiceBatch.purpose ? { purpose: invoiceBatch.purpose } : {}),
+      ...(invoiceBatch.hasBattery ? { hasBattery: invoiceBatch.hasBattery } : {}),
+    })));
+    setBatchOpen(false);
   };
 
   const handleGenerateInvoice = async () => {
@@ -1481,10 +1496,48 @@ export default function FbaShipmentDetailPage() {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-medium">产品明细</span>
-                <Button variant="outline" size="sm" onClick={handleAddInvoiceProduct}>
-                  <Plus className="h-3.5 w-3.5 mr-1" />添加产品
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setBatchOpen(!batchOpen)}>
+                    <CopyCheck className="h-3.5 w-3.5 mr-1" />批量填写
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={handleAddInvoiceProduct}>
+                    <Plus className="h-3.5 w-3.5 mr-1" />添加产品
+                  </Button>
+                </div>
               </div>
+
+              {/* Batch fill panel */}
+              {batchOpen && (
+                <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 space-y-2">
+                  <div className="text-xs font-medium text-primary">批量填写（填写后点击「应用到所有产品」，仅覆盖已填写的字段）</div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-0.5 block">海关编码</label>
+                      <input value={invoiceBatch.hsCode} onChange={(e) => setInvoiceBatch({ ...invoiceBatch, hsCode: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" placeholder="如 6114.20" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-0.5 block">品牌类型</label>
+                      <input value={invoiceBatch.brandType} onChange={(e) => setInvoiceBatch({ ...invoiceBatch, brandType: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" placeholder="如 1" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-0.5 block">材料成分</label>
+                      <input value={invoiceBatch.material} onChange={(e) => setInvoiceBatch({ ...invoiceBatch, material: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" placeholder="如 100% Polyester" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-0.5 block">用途</label>
+                      <input value={invoiceBatch.purpose} onChange={(e) => setInvoiceBatch({ ...invoiceBatch, purpose: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" placeholder="如 Dancing" />
+                    </div>
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-0.5 block">是否带电</label>
+                      <input value={invoiceBatch.hasBattery} onChange={(e) => setInvoiceBatch({ ...invoiceBatch, hasBattery: e.target.value })} className="h-8 w-full rounded border border-input bg-background px-2 text-xs" placeholder="如 否" />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="ghost" size="sm" onClick={() => { setInvoiceBatch({ hsCode: '', brandType: '', material: '', purpose: '', hasBattery: '' }); }}>清空</Button>
+                    <Button size="sm" onClick={handleApplyBatch} disabled={invoiceProducts.length === 0}>应用到所有产品（{invoiceProducts.length}）</Button>
+                  </div>
+                </div>
+              )}
               <div className="space-y-2">
                 {invoiceProducts.map((p, idx) => (
                   <div key={idx} className="rounded-lg border border-border p-3 space-y-2">
