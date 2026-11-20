@@ -57,9 +57,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
     if (itemList.length === 0) return fail('没有发货明细数据，请先上传发货计划Excel');
 
-    // 聚水潭文件只包含已映射的项（有有效的变体SKU）
+    // B9: 聚水潭文件只包含已映射且有 original_sku 的项
     const mappedItems = itemList.filter(
-      (item) => item.mapping_status === 'mapped' && item.original_sku && item.original_sku !== item.merchant_sku
+      (item) => item.mapping_status === 'mapped' && item.original_sku
     );
 
     // 查询店铺产品的包装盒配置（通过 merchant_sku → shop_product_variants → store_products → package_boxes）

@@ -73,8 +73,11 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const shopId = formData.get('shopId') as string;
     const planName = formData.get('planName') as string;
-    const createdBy = formData.get('createdBy') as string || null;
     const file = formData.get('file') as File;
+
+    // B12: createdBy must come from server-side session, not client
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
 
     if (!shopId || !planName) {
       return fail('店铺和计划名称为必填项');
@@ -114,7 +117,7 @@ export async function POST(request: NextRequest) {
         plan_name: planName,
         status: 'draft',
         original_excel: file.name,
-        created_by: createdBy,
+        created_by: userId,
       })
       .select('id')
       .single();
@@ -193,7 +196,11 @@ export async function POST(request: NextRequest) {
       .from('fba_shipment_items')
       .insert(items);
 
-    if (itemsError) throw new Error(itemsError.message);
+    if (itemsError) {
+      // B16: 补偿式回滚 — 删除已创建的货件
+      await client.from('fba_shipments').delete().eq('id', shipment.id);
+      throw new Error(`插入发货明细失败: ${itemsError.message}`);
+    }
 
     // 执行 SKU 映射：匹配 store_product_variants.shop_sku → product.sku
     const merchantSkus = items.map((i) => i.merchant_sku as string);
@@ -238,11 +245,13 @@ export async function POST(request: NextRequest) {
     // 如果直接匹配失败，尝试用 mapShopSkuToOriginalSku 的结果匹配 product_variants.sku
     const unmappedSkus = merchantSkus.filter((sku) => !skuMap[sku]);
     if (unmappedSkus.length > 0) {
+      // B15: collect both regex-stripped and original SKUs for DB verification
       const originalSkus = unmappedSkus.map(mapShopSkuToOriginalSku);
+      const allCandidateSkus = [...new Set([...originalSkus, ...unmappedSkus])];
       const { data: pvFallbackData } = await client
         .from('product_variants')
         .select('id, sku, product_id')
-        .in('sku', originalSkus);
+        .in('sku', allCandidateSkus);
 
       const variantFallbackMap: Record<string, { id: string; product_id: string; sku: string }> = {};
       for (const pv of (pvFallbackData || [])) {
@@ -250,22 +259,45 @@ export async function POST(request: NextRequest) {
       }
 
       for (const merchantSku of unmappedSkus) {
+        // B15: try regex-stripped SKU first, then fall back to original merchant_sku
         const origSku = mapShopSkuToOriginalSku(merchantSku);
-        const match = variantFallbackMap[origSku];
+        const match = variantFallbackMap[origSku] || variantFallbackMap[merchantSku];
         if (match) {
           skuMap[merchantSku] = { original_sku: match.sku, product_id: match.product_id, variant_id: match.id };
         }
       }
     }
 
-    // 更新 mapping_status 和关联字段
+    // B16: 批量更新 mapping_status — 先批量标记 failed，再并行更新 mapped
     let mappedCount = 0;
     let failedCount = 0;
+    const mappedSkus: string[] = [];
+    const failedSkus: string[] = [];
     for (const item of items) {
       const merchantSku = item.merchant_sku as string;
       const match = skuMap[merchantSku];
       if (match) {
-        await client
+        mappedSkus.push(merchantSku);
+      } else {
+        failedSkus.push(merchantSku);
+      }
+    }
+
+    // Batch update all failed items in one query
+    if (failedSkus.length > 0) {
+      await client
+        .from('fba_shipment_items')
+        .update({ mapping_status: 'failed' })
+        .eq('shipment_id', shipment.id)
+        .in('merchant_sku', failedSkus);
+      failedCount = failedSkus.length;
+    }
+
+    // Parallel update mapped items (each has different product_id/variant_id)
+    if (mappedSkus.length > 0) {
+      await Promise.all(mappedSkus.map((merchantSku) => {
+        const match = skuMap[merchantSku];
+        return client
           .from('fba_shipment_items')
           .update({
             product_id: match.product_id,
@@ -275,15 +307,8 @@ export async function POST(request: NextRequest) {
           })
           .eq('shipment_id', shipment.id)
           .eq('merchant_sku', merchantSku);
-        mappedCount++;
-      } else {
-        await client
-          .from('fba_shipment_items')
-          .update({ mapping_status: 'failed' })
-          .eq('shipment_id', shipment.id)
-          .eq('merchant_sku', merchantSku);
-        failedCount++;
-      }
+      }));
+      mappedCount = mappedSkus.length;
     }
 
     // 更新发货计划总件数
@@ -297,7 +322,7 @@ export async function POST(request: NextRequest) {
     try {
       const { createTodo } = await import('@/lib/todo-service');
       await createTodo({
-        userId: createdBy || 'u-admin',
+        userId: userId,
         type: 'fba_boxing',
         title: `FBA 货件 ${shipmentNo} 待完成装箱`,
         subtitle: `共 ${items.length} 条明细，${totalItems} 件商品`,

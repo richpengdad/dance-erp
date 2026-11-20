@@ -1,6 +1,7 @@
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail, paginate, getQueryParams } from '@/lib/api';
 import type { SysUser } from '@/lib/types';
+import { hashPassword, randomInitialPassword } from '@/lib/password';
 
 export async function GET(request: Request) {
   try {
@@ -36,13 +37,17 @@ export async function POST(request: Request) {
       return fail('登陆名和员工姓名为必填项');
     }
 
+    // Generate random initial password if not provided
+    const initialPassword = body.password || randomInitialPassword();
+    const hashedPassword = await hashPassword(initialPassword);
+
     // Create user
     const { data: userData, error: userError } = await client.from('sys_users').insert({
       username: body.username,
       email: body.email || null,
       phone: body.phone || null,
       display_name: body.display_name,
-      password_hash: body.password || '123456',
+      password_hash: hashedPassword,
       is_active: body.is_active ?? true,
     }).select();
 
@@ -68,7 +73,7 @@ export async function POST(request: Request) {
       if (roleError) throw new Error(roleError.message);
     }
 
-    return ok(userData[0] as SysUser, '创建成功');
+    return ok({ ...userData[0], initial_password: initialPassword } as SysUser, '创建成功');
   } catch (e) {
     return fail((e as Error).message, 500);
   }

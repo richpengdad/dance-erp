@@ -1,13 +1,22 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId, isAdminUser, requireStoreAccess } from '@/lib/auth';
 
 // GET: preview counts before clearing
 export async function GET(request: NextRequest) {
   try {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+
     const { searchParams } = new URL(request.url);
     const shopId = searchParams.get('shopId');
     if (!shopId) return fail('缺少店铺ID');
+
+    // Check store access
+    if (!isAdminUser(userId)) {
+      await requireStoreAccess(request, shopId);
+    }
 
     const client = getSupabaseClient();
 
@@ -54,9 +63,17 @@ export async function GET(request: NextRequest) {
 // POST: execute batch clear (physical delete via cascade)
 export async function POST(request: NextRequest) {
   try {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+
     const body = await request.json();
     const shopId = body.shopId as string;
     if (!shopId) return fail('缺少店铺ID');
+
+    // Check store access
+    if (!isAdminUser(userId)) {
+      await requireStoreAccess(request, shopId);
+    }
 
     const client = getSupabaseClient();
 

@@ -3,6 +3,7 @@ import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
 import { kgToLb, cmToIn, calcVolumeCm3, calcVolumeIn3 } from '@/lib/fba-utils';
 import { getCurrentUserId, isAdminUser } from '@/lib/auth';
+import { completeTodosBySource } from '@/lib/todo-service';
 
 // GET /api/fba-shipments/[id] — detail with items and boxes
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -30,9 +31,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       shipment.shop = storeInfo;
     }
 
-    // Permission check: non-admin users can only view their assigned stores' shipments
+    // Permission check: require login + store access for non-admin
     const userId = getCurrentUserId(request);
-    if (userId && !isAdminUser(userId)) {
+    if (!userId) return fail('未登录', 401);
+    if (!isAdminUser(userId)) {
       const { data: userStore } = await client
         .from('user_stores')
         .select('store_id')
@@ -204,6 +206,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         .maybeSingle();
       if (!userStore) return fail('无权删除此发货计划', 403);
     }
+
+    // B13: Complete associated todos before deleting
+    await completeTodosBySource('fba_shipment', id, userId);
 
     await client.from('fba_shipment_boxes').delete().eq('shipment_id', id);
     await client.from('fba_shipment_items').delete().eq('shipment_id', id);

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { verifyPassword } from '@/lib/password';
 
 export async function POST(request: Request) {
   try {
@@ -23,8 +24,9 @@ export async function POST(request: Request) {
     if (!user) return fail('登陆名或密码错误', 401);
     if (!user.is_active) return fail('账号已停用，请联系管理员', 403);
 
-    // Verify password
-    if (user.password_hash && user.password_hash !== password) {
+    // Verify password using bcrypt
+    const isMatch = await verifyPassword(password, user.password_hash);
+    if (!isMatch) {
       return fail('登陆名或密码错误', 401);
     }
 

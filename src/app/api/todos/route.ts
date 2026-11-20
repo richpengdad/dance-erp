@@ -34,13 +34,22 @@ export async function GET(request: NextRequest) {
       query = query.ilike('title', `%${search}%`);
     }
 
-    query = query.order('priority', { ascending: false }).order('created_at', { ascending: true });
-    query = query.range((page - 1) * pageSize, page * pageSize - 1);
-
+    // B7: fetch all matching records, sort by priority order in memory, then paginate
     const { data, error, count } = await query;
     if (error) throw error;
 
-    return ok({ items: data, total: count || 0, page, pageSize });
+    const priorityOrder: Record<string, number> = { high: 0, medium: 1, low: 2 };
+    const sorted = (data || []).slice().sort((a: Record<string, unknown>, b: Record<string, unknown>) => {
+      const pa = priorityOrder[(a.priority as string) || 'low'] ?? 3;
+      const pb = priorityOrder[(b.priority as string) || 'low'] ?? 3;
+      if (pa !== pb) return pa - pb;
+      // secondary sort: created_at ascending
+      return new Date(a.created_at as string).getTime() - new Date(b.created_at as string).getTime();
+    });
+
+    const paged = sorted.slice((page - 1) * pageSize, page * pageSize);
+
+    return ok({ items: paged, total: count || 0, page, pageSize });
   } catch (e) {
     const msg = (e as { message?: string })?.message || '获取待办列表失败';
     return fail(msg);

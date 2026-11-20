@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
-import { getCurrentUserId } from '@/lib/auth';
+import { getCurrentUserId, isAdminUser, requireStoreAccess } from '@/lib/auth';
 import * as XLSX from 'xlsx';
 
 interface ImportRow {
@@ -21,12 +21,20 @@ interface UnmatchedRow {
 
 export async function POST(request: NextRequest) {
   try {
+    const userId = getCurrentUserId(request);
+    if (!userId) return fail('未登录', 401);
+
     const formData = await request.formData();
     const shopId = formData.get('shopId') as string;
     const file = formData.get('file') as File;
 
     if (!shopId) return fail('请选择店铺');
     if (!file) return fail('请上传 Excel 文件');
+
+    // Check store access
+    if (!isAdminUser(userId)) {
+      await requireStoreAccess(request, shopId);
+    }
 
     const client = getSupabaseClient();
 
@@ -244,7 +252,7 @@ export async function POST(request: NextRequest) {
     }
 
     // ── 待办/提醒触发点 ──
-    const operatorId = getCurrentUserId(request) || 'u-admin';
+    const operatorId = userId!;
 
     // 1. 导入完成提醒
     try {
@@ -277,7 +285,7 @@ export async function POST(request: NextRequest) {
           },
           context: { shop_id: shopId, unmatched_count: unmatchedCount },
           sourceType: 'store_product_import',
-          sourceId: `unmatched-${shopId}-${Date.now()}`,
+          sourceId: `unmatched-${shopId}`,
         });
       }
     } catch { /* todo/reminder failure should not block import */ }

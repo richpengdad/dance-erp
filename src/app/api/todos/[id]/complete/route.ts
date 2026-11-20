@@ -3,6 +3,15 @@ import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { getCurrentUserId } from '@/lib/auth';
 import { ok, fail } from '@/lib/api';
 
+// B10: Whitelist of tables allowed for flow updates
+const FLOW_ALLOWED_TABLES = new Set([
+  'fba_shipments',
+  'store_products',
+  'shop_product_variants',
+  'products',
+  'stores',
+]);
+
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -52,6 +61,10 @@ export async function POST(
     const ctx = (todo.context as Record<string, unknown> | null) || {};
     const flow = (ctx.flow as { table: string; id_key: string; set: Record<string, unknown> } | null) || null;
     if (flow && flow.table && flow.id_key) {
+      // B10: Only allow whitelisted tables
+      if (!FLOW_ALLOWED_TABLES.has(flow.table)) {
+        return fail(`不允许的业务流转表: ${flow.table}`, 403);
+      }
       const bizId = String(ctx[flow.id_key] || '');
       if (bizId && flow.set) {
         const { error: flowErr } = await client

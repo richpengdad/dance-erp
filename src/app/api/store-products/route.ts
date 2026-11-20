@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
     }
 
     if (search) {
-      // Multi-step search: match by SPU SKU/name, variant SKU, or shop_sku
+      // B8: First find all matching store_product IDs, then filter by them for accurate count
       // Step 1: Find products matching SPU SKU/name
       const { data: matchingProducts, error: prodErr } = await client
         .from('products')
@@ -47,13 +47,34 @@ export async function GET(request: NextRequest) {
         .select('store_product_id')
         .ilike('shop_sku', `%${search}%`);
       if (varErr) throw new Error(varErr.message);
-      const storeProductIds = [...new Set((matchingVariants || []).map((v: { store_product_id: string }) => v.store_product_id))];
+      const spIdsByVariant = [...new Set((matchingVariants || []).map((v: { store_product_id: string }) => v.store_product_id))];
 
-      // Step 3: Build OR filter
-      const orParts: string[] = [`listing_title.ilike.%${search}%`];
-      if (productIds.length > 0) orParts.push(`product_id.in.(${productIds.join(',')})`);
-      if (storeProductIds.length > 0) orParts.push(`id.in.(${storeProductIds.join(',')})`);
-      query = query.or(orParts.join(','));
+      // Step 3: Find store_product IDs matching listing_title
+      const { data: matchingSpByTitle, error: titleErr } = await client
+        .from('store_products')
+        .select('id')
+        .ilike('listing_title', `%${search}%`);
+      if (titleErr) throw new Error(titleErr.message);
+      const spIdsByTitle = (matchingSpByTitle || []).map((sp: { id: string }) => sp.id);
+
+      // Step 4: Find store_product IDs by product_id match
+      let spIdsByProduct: string[] = [];
+      if (productIds.length > 0) {
+        const { data: spByProduct, error: spProdErr } = await client
+          .from('store_products')
+          .select('id')
+          .in('product_id', productIds);
+        if (spProdErr) throw new Error(spProdErr.message);
+        spIdsByProduct = (spByProduct || []).map((sp: { id: string }) => sp.id);
+      }
+
+      // Step 5: Union all matching IDs
+      const allMatchingIds = [...new Set([...spIdsByVariant, ...spIdsByTitle, ...spIdsByProduct])];
+
+      if (allMatchingIds.length === 0) {
+        return paginate([], 0, page, pageSize);
+      }
+      query = query.in('id', allMatchingIds);
     }
     if (status) {
       query = query.eq('status', status);

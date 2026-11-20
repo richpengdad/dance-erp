@@ -6,13 +6,9 @@ import { getSupabaseClient } from '@/storage/database/supabase-client';
  * Returns null if not logged in.
  */
 export function getCurrentUserId(request: NextRequest): string | null {
-  // Try cookie first
+  // Only accept cookie-based session identity
   const userId = request.cookies.get('erp_user_id')?.value;
   if (userId) return userId;
-
-  // Fallback: check header (for API clients)
-  const headerUserId = request.headers.get('x-user-id');
-  if (headerUserId) return headerUserId;
 
   return null;
 }

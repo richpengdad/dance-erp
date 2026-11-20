@@ -31,7 +31,7 @@ interface CreateReminderParams {
 export async function createTodo(params: CreateTodoParams): Promise<void> {
   const client = getSupabaseClient();
 
-  // 幂等检查：同一来源已有 pending 待办则跳过
+  // 幂等检查：同一来源+用户已有 pending 待办则跳过
   if (params.sourceType && params.sourceId) {
     const { data: existing } = await client
       .from('todos')
@@ -39,6 +39,7 @@ export async function createTodo(params: CreateTodoParams): Promise<void> {
       .eq('source_type', params.sourceType)
       .eq('source_id', params.sourceId)
       .eq('type', params.type)
+      .eq('user_id', params.userId)
       .eq('status', 'pending')
       .limit(1);
     if (existing && existing.length > 0) return;
@@ -92,7 +93,7 @@ export async function completeTodosBySource(
 export async function createReminder(params: CreateReminderParams): Promise<void> {
   const client = getSupabaseClient();
 
-  // 去重检查
+  // 去重检查（含 user_id）
   if (params.sourceType && params.sourceId) {
     const { data: existing } = await client
       .from('reminders')
@@ -100,6 +101,7 @@ export async function createReminder(params: CreateReminderParams): Promise<void
       .eq('source_type', params.sourceType)
       .eq('source_id', params.sourceId)
       .eq('type', params.type)
+      .eq('user_id', params.userId)
       .eq('is_read', false)
       .limit(1);
     if (existing && existing.length > 0) return;
