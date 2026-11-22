@@ -68,6 +68,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     'package-boxes': '包装盒管理',
     'fba-shipments': 'FBA发货',
     'import-logs': '导入记录',
+    cpc: 'CPC 资质',
     todos: '待办',
     reminders: '提醒',
     profile: '个人中心',
@@ -79,6 +80,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     products: '产品中心',
     'fba-shipments': '发货中心',
     'import-logs': '导入记录',
+    quality: '资质中心',
   };
 
   let title = '工作台';

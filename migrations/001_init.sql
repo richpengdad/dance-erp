@@ -555,7 +555,9 @@ INSERT INTO menus (id, parent_id, name, path, icon, component, sort_order, type,
 ('m-product-store', 'm-product', '店铺产品', '/products/store-products', 'Link2', 'products/store-products', 2, 'menu', 'store_product:list', true),
 ('m-product-currency', 'm-product', '币种汇率', '/products/currencies', 'DollarSign', 'products/currencies', 3, 'menu', 'currency:list', true),
 ('m-product-material', 'm-product', '素材管理', '/products/materials', 'Image', 'products/materials', 4, 'menu', 'material:list', true),
-('m-product-pricing', 'm-product', '定价引擎', '/products/pricing', 'Calculator', 'products/pricing', 5, 'menu', 'pricing:list', true)
+('m-product-pricing', 'm-product', '定价引擎', '/products/pricing', 'Calculator', 'products/pricing', 5, 'menu', 'pricing:list', true),
+('m-quality', NULL, '资质中心', '/quality', 'ShieldCheck', 'quality', 50, 'menu', NULL, true),
+('m-quality-cpc', 'm-quality', 'CPC 资质', '/quality/cpc', 'FileBadge', 'quality/cpc', 1, 'menu', NULL, true)
 ON CONFLICT (id) DO NOTHING;
 
 -- 超管角色关联所有菜单
@@ -641,5 +643,29 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declarations TO anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declarations TO service_role;
 GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declaration_shipments TO anon;
 GRANT SELECT, INSERT, UPDATE, DELETE ON customs_declaration_shipments TO service_role;
+
+-- CPC 资质证书表
+CREATE TABLE IF NOT EXISTS cpc_certificates (
+    id              VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id      VARCHAR(36) NOT NULL,
+    color           VARCHAR(100) NOT NULL,
+    status          VARCHAR(20) NOT NULL DEFAULT 'applying',
+    expires_at      DATE,
+    attachment_url  VARCHAR(500),
+    attachment_name VARCHAR(300),
+    remark          VARCHAR(500),
+    company_id      VARCHAR(36),
+    brand_id        VARCHAR(36),
+    created_by      VARCHAR(36),
+    updated_by      VARCHAR(36),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS cpc_certificates_product_color_idx ON cpc_certificates(product_id, color);
+CREATE INDEX IF NOT EXISTS cpc_certificates_status_idx ON cpc_certificates(status, expires_at);
+CREATE INDEX IF NOT EXISTS cpc_certificates_company_idx ON cpc_certificates(company_id);
+CREATE INDEX IF NOT EXISTS cpc_certificates_brand_idx ON cpc_certificates(brand_id);
+GRANT SELECT, INSERT, UPDATE, DELETE ON cpc_certificates TO anon;
+GRANT SELECT, INSERT, UPDATE, DELETE ON cpc_certificates TO service_role;
 
 -- 完毕

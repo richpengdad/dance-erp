@@ -469,6 +469,32 @@ export interface WorkbenchSummary {
   };
 }
 
+// ==================== 资质中心 ====================
+
+export interface CpcCertificate {
+  id: string;
+  product_id: string;
+  color: string;
+  status: 'applying' | 'valid';
+  expires_at: string | null;
+  attachment_url: string | null;
+  attachment_name: string | null;
+  remark: string | null;
+  company_id: string | null;
+  brand_id: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  // 关联数据
+  product?: Product;
+  company?: Company;
+  brand?: Brand;
+  // 展示层推导字段
+  display_status?: 'normal' | 'expired' | 'applying';
+  days_to_expire?: number | null;
+}
+
 // ==================== API Response Types ====================
 
 export interface ApiResponse<T = unknown> {

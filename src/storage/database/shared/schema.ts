@@ -571,3 +571,28 @@ export const systemConfigs = pgTable("system_configs", {
   description: varchar("description", { length: 500 }),
   updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
+
+// ==================== 资质中心 ====================
+
+// CPC 资质证书
+export const cpcCertificates = pgTable("cpc_certificates", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  product_id: varchar("product_id", { length: 36 }).notNull(),
+  color: varchar("color", { length: 100 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("applying"), // applying | valid
+  expires_at: date("expires_at"),
+  attachment_url: varchar("attachment_url", { length: 500 }),
+  attachment_name: varchar("attachment_name", { length: 300 }),
+  remark: varchar("remark", { length: 500 }),
+  company_id: varchar("company_id", { length: 36 }),
+  brand_id: varchar("brand_id", { length: 36 }),
+  created_by: varchar("created_by", { length: 36 }),
+  updated_by: varchar("updated_by", { length: 36 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("cpc_certificates_product_color_uk").on(table.product_id, table.color),
+  index("cpc_certificates_status_idx").on(table.status, table.expires_at),
+  index("cpc_certificates_company_idx").on(table.company_id),
+  index("cpc_certificates_brand_idx").on(table.brand_id),
+]);
