@@ -67,6 +67,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     pricing: '定价引擎',
     'package-boxes': '包装盒管理',
     'fba-shipments': 'FBA发货',
+    temu: 'Temu 运营',
     'import-logs': '导入记录',
     cpc: 'CPC 资质',
     todos: '待办',
@@ -79,6 +80,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     platform: '平台店铺',
     products: '产品中心',
     'fba-shipments': '发货中心',
+    temu: '发货中心',
     'import-logs': '导入记录',
     quality: '资质中心',
   };

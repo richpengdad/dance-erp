@@ -596,3 +596,103 @@ export const cpcCertificates = pgTable("cpc_certificates", {
   index("cpc_certificates_company_idx").on(table.company_id),
   index("cpc_certificates_brand_idx").on(table.brand_id),
 ]);
+
+// ==================== Temu 运营 ====================
+
+// Temu SKU 扩展信息
+export const temuSkuExt = pgTable("temu_sku_ext", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  shop_product_variant_id: varchar("shop_product_variant_id", { length: 36 }).notNull(),
+  supply_price: numeric("supply_price", { precision: 12, scale: 2 }),
+  biz_status: varchar("biz_status", { length: 20 }).notNull().default("on_sale"), // on_sale | out_of_stock | slow_moving | clearance
+  first_order_date: date("first_order_date"),
+  cert_expires_at: date("cert_expires_at"),
+  is_set: boolean("is_set").notNull().default(false),
+  set_count: integer("set_count").default(1),
+  title_keywords: varchar("title_keywords", { length: 300 }),
+  category: varchar("category", { length: 100 }),
+  created_by: varchar("created_by", { length: 36 }),
+  updated_by: varchar("updated_by", { length: 36 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("temu_sku_ext_spv_id_uk").on(table.shop_product_variant_id),
+  index("temu_sku_ext_biz_status_idx").on(table.biz_status),
+  index("temu_sku_ext_cert_expires_idx").on(table.cert_expires_at),
+]);
+
+// Temu 店铺周度数据
+export const temuWeeklyReports = pgTable("temu_weekly_reports", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  store_id: varchar("store_id", { length: 36 }).notNull(),
+  week_start: date("week_start").notNull(),
+  settlement_amount: numeric("settlement_amount", { precision: 14, scale: 2 }).default("0"),
+  purchase_cost: numeric("purchase_cost", { precision: 14, scale: 2 }).default("0"),
+  freight_cost: numeric("freight_cost", { precision: 14, scale: 2 }).default("0"),
+  packaging_cost: numeric("packaging_cost", { precision: 14, scale: 2 }).default("0"),
+  penalty_stockout: numeric("penalty_stockout", { precision: 14, scale: 2 }).default("0"),
+  penalty_delay: numeric("penalty_delay", { precision: 14, scale: 2 }).default("0"),
+  penalty_quality: numeric("penalty_quality", { precision: 14, scale: 2 }).default("0"),
+  penalty_ip: numeric("penalty_ip", { precision: 14, scale: 2 }).default("0"),
+  received_amount: numeric("received_amount", { precision: 14, scale: 2 }).default("0"),
+  on_sale_sku_count: integer("on_sale_sku_count").default(0),
+  out_of_stock_sku_count: integer("out_of_stock_sku_count").default(0),
+  active_sku_count: integer("active_sku_count").default(0),
+  inventory_amount: numeric("inventory_amount", { precision: 14, scale: 2 }).default("0"),
+  slow_moving_amount: numeric("slow_moving_amount", { precision: 14, scale: 2 }).default("0"),
+  new_submitted_count: integer("new_submitted_count").default(0),
+  approved_count: integer("approved_count").default(0),
+  fluct_notes: text("fluct_notes"),
+  status: varchar("status", { length: 20 }).notNull().default("draft"), // draft | submitted
+  submitted_at: timestamp("submitted_at", { withTimezone: true }),
+  created_by: varchar("created_by", { length: 36 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("temu_weekly_reports_store_week_uk").on(table.store_id, table.week_start),
+  index("temu_weekly_reports_status_idx").on(table.status),
+]);
+
+// Temu SKU 周度数据
+export const temuSkuWeekly = pgTable("temu_sku_weekly", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  spv_id: varchar("spv_id", { length: 36 }).notNull(),
+  store_id: varchar("store_id", { length: 36 }).notNull(),
+  week_start: date("week_start").notNull(),
+  weekly_sales: integer("weekly_sales").default(0),
+  stock_qty: integer("stock_qty").default(0),
+  stock_age_days: integer("stock_age_days").default(0),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("temu_sku_weekly_spv_week_uk").on(table.spv_id, table.week_start),
+  index("temu_sku_weekly_store_week_idx").on(table.store_id, table.week_start),
+]);
+
+// Temu 异常单
+export const temuExceptions = pgTable("temu_exceptions", {
+  id: varchar("id", { length: 36 }).primaryKey().default(sql`gen_random_uuid()`),
+  exception_no: varchar("exception_no", { length: 50 }).notNull(),
+  store_id: varchar("store_id", { length: 36 }).notNull(),
+  level: varchar("level", { length: 10 }).notNull().default("P3"), // P1 | P2 | P3
+  type: varchar("type", { length: 50 }).notNull(),
+  spv_id: varchar("spv_id", { length: 36 }),
+  amount: numeric("amount", { precision: 14, scale: 2 }),
+  occurred_at: timestamp("occurred_at", { withTimezone: true }),
+  description: text("description"),
+  attachment_urls: jsonb("attachment_urls"),
+  source: varchar("source", { length: 20 }).notNull().default("manual"), // manual | auto
+  status: varchar("status", { length: 20 }).notNull().default("pending"), // pending | processing | closed
+  handle_plan: text("handle_plan"),
+  handle_result: text("handle_result"),
+  closed_by: varchar("closed_by", { length: 36 }),
+  closed_at: timestamp("closed_at", { withTimezone: true }),
+  supervisor_comment: text("supervisor_comment"),
+  created_by: varchar("created_by", { length: 36 }),
+  created_at: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  unique("temu_exceptions_exception_no_uk").on(table.exception_no),
+  index("temu_exceptions_store_idx").on(table.store_id),
+  index("temu_exceptions_status_idx").on(table.status, table.level),
+]);

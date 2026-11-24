@@ -495,6 +495,132 @@ export interface CpcCertificate {
   days_to_expire?: number | null;
 }
 
+// ==================== Temu 运营 ====================
+
+export interface TemuSkuExt {
+  id: string;
+  shop_product_variant_id: string;
+  supply_price: number | null;
+  biz_status: 'on_sale' | 'out_of_stock' | 'slow_moving' | 'clearance';
+  first_order_date: string | null;
+  cert_expires_at: string | null;
+  is_set: boolean;
+  set_count: number | null;
+  title_keywords: string | null;
+  category: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// SKU 列表行（联查视图）
+export interface TemuSkuListItem {
+  spv_id: string;
+  shop_sku: string | null;
+  store_id: string;
+  store_name: string;
+  product_id: string;
+  product_sku: string;
+  product_name: string;
+  cost_price: number | null;
+  variant_id: string;
+  variant_sku: string;
+  attributes: Record<string, unknown> | null;
+  // 扩展字段
+  ext?: TemuSkuExt | null;
+  cert_days_to_expire?: number | null;
+}
+
+export interface TemuWeeklyReport {
+  id: string;
+  store_id: string;
+  week_start: string;
+  settlement_amount: number;
+  purchase_cost: number;
+  freight_cost: number;
+  packaging_cost: number;
+  penalty_stockout: number;
+  penalty_delay: number;
+  penalty_quality: number;
+  penalty_ip: number;
+  received_amount: number;
+  on_sale_sku_count: number;
+  out_of_stock_sku_count: number;
+  active_sku_count: number;
+  inventory_amount: number;
+  slow_moving_amount: number;
+  new_submitted_count: number;
+  approved_count: number;
+  fluct_notes: string | null;
+  status: 'draft' | 'submitted';
+  submitted_at: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  // 关联
+  store?: Store;
+}
+
+export interface TemuSkuWeekly {
+  id: string;
+  spv_id: string;
+  store_id: string;
+  week_start: string;
+  weekly_sales: number;
+  stock_qty: number;
+  stock_age_days: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TemuException {
+  id: string;
+  exception_no: string;
+  store_id: string;
+  level: 'P1' | 'P2' | 'P3';
+  type: string;
+  spv_id: string | null;
+  amount: number | null;
+  occurred_at: string | null;
+  description: string | null;
+  attachment_urls: string[] | null;
+  source: 'manual' | 'auto';
+  status: 'pending' | 'processing' | 'closed';
+  handle_plan: string | null;
+  handle_result: string | null;
+  closed_by: string | null;
+  closed_at: string | null;
+  supervisor_comment: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+  // 关联
+  store?: Store;
+}
+
+// 看板指标
+export interface TemuDashboardMetrics {
+  gross_profit: number;
+  gross_margin_rate: number;
+  penalty_total: number;
+  penalty_ratio: number;
+  stockout_rate: number;
+  sell_through_rate: number;
+  inventory_turnover_days: number;
+  slow_moving_ratio: number;
+  new_approval_rate: number;
+  target_achievement_rate: number | null;
+}
+
+export interface TemuDashboardData {
+  store_id: string;
+  store_name: string;
+  week_start: string;
+  metrics: TemuDashboardMetrics;
+  prev_metrics?: TemuDashboardMetrics | null;
+}
+
 // ==================== API Response Types ====================
 
 export interface ApiResponse<T = unknown> {
