@@ -145,22 +145,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
 
     const allSkuCodes = allFlatSkus
-      .map((f) => f.jstSku.sku)
-      .filter((v): v is string => !!v);
+      .map((f) => (f.jstSku.sku || '').trim())
+      .filter((v): v is string => v.length > 0);
 
     // 5. 匹配 SKU：api.sku → product_variants.sku
+    // 分批查询避免 PostgREST URL 超长（每批 50 个）
     let variantMap = new Map<string, { id: string; product_id: string }>();
     if (allSkuCodes.length > 0) {
-      const { data: matchedVariants } = await client
-        .from('product_variants')
-        .select('id, sku, product_id')
-        .in('sku', allSkuCodes);
+      const uniqueSkuCodes = [...new Set(allSkuCodes)];
+      const BATCH_SIZE = 50;
+      for (let i = 0; i < uniqueSkuCodes.length; i += BATCH_SIZE) {
+        const batch = uniqueSkuCodes.slice(i, i + BATCH_SIZE);
+        const { data: batchVariants, error: batchErr } = await client
+          .from('product_variants')
+          .select('id, sku, product_id')
+          .in('sku', batch);
 
-      variantMap = new Map(
-        (matchedVariants || []).map((v: { id: string; sku: string; product_id: string }) =>
-          [v.sku, { id: v.id, product_id: v.product_id }]
-        )
-      );
+        if (batchErr) {
+          console.error('[jst-sync] SKU匹配查询失败 batch', i, batchErr.message);
+        }
+        for (const v of (batchVariants || [])) {
+          const row = v as { id: string; sku: string; product_id: string };
+          variantMap.set(row.sku, { id: row.id, product_id: row.product_id });
+        }
+      }
     }
 
     // 6. 按 system product_id 分组匹配的 SKU（SPU 完全来自系统，不取 API 的 spu）
@@ -169,8 +177,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const unmatchedFlatSkus: FlatSku[] = [];
 
     for (const f of allFlatSkus) {
-      if (f.jstSku.sku && variantMap.has(f.jstSku.sku)) {
-        const v = variantMap.get(f.jstSku.sku)!;
+      const skuCode = (f.jstSku.sku || '').trim();
+      if (skuCode && variantMap.has(skuCode)) {
+        const v = variantMap.get(skuCode)!;
         const group = productGroupMap.get(v.product_id) || [];
         group.push(f);
         productGroupMap.set(v.product_id, group);
