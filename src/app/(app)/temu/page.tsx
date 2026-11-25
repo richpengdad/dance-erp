@@ -115,7 +115,7 @@ function SkuMasterTab() {
   const [batchStatus, setBatchStatus] = useState('');
 
   const { data, loading, refresh } = useApiList<any>('/api/temu/skus', {
-    store_id: storeId, biz_status: bizStatus, search,
+    store_id: storeId === 'all' ? '' : storeId, biz_status: bizStatus === 'all' ? '' : bizStatus, search,
   });
 
   useEffect(() => {
@@ -151,14 +151,14 @@ function SkuMasterTab() {
         <Select value={storeId} onValueChange={setStoreId}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="店铺" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部店铺</SelectItem>
+            <SelectItem value="all">全部店铺</SelectItem>
             {stores.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={bizStatus} onValueChange={setBizStatus}>
           <SelectTrigger className="w-[120px]"><SelectValue placeholder="状态" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部状态</SelectItem>
+            <SelectItem value="all">全部状态</SelectItem>
             {Object.entries(BIZ_STATUS_MAP).map(([k, v]) => <SelectItem key={k} value={k}>{v.label}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -322,7 +322,7 @@ function WeeklyReportTab() {
   const load = useCallback(async () => {
     setLoading(true);
     const params = new URLSearchParams();
-    if (storeId) params.set('store_id', storeId);
+    if (storeId && storeId !== 'all') params.set('store_id', storeId);
     const res = await apiCall<any>(`/api/temu/weekly-reports?${params}`);
     if (res.success && res.data) setReports((res.data as any).items || []);
     setLoading(false);
@@ -342,7 +342,7 @@ function WeeklyReportTab() {
         <Select value={storeId} onValueChange={setStoreId}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="店铺" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部店铺</SelectItem>
+            <SelectItem value="all">全部店铺</SelectItem>
             {stores.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -525,7 +525,7 @@ function SkuWeeklyTab() {
   const [stores, setStores] = useState<{ id: string; name: string }[]>([]);
   const [importOpen, setImportOpen] = useState(false);
 
-  const { data, loading } = useApiList<any>('/api/temu/sku-weekly', { store_id: storeId, week_start: weekStart });
+  const { data, loading } = useApiList<any>('/api/temu/sku-weekly', { store_id: storeId === 'all' ? '' : storeId, week_start: weekStart });
 
   useEffect(() => {
     apiCall<{ stores: { id: string; name: string }[] }>('/api/temu/dashboard').then(res => {
@@ -539,7 +539,7 @@ function SkuWeeklyTab() {
         <Select value={storeId} onValueChange={setStoreId}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="店铺" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部店铺</SelectItem>
+            <SelectItem value="all">全部店铺</SelectItem>
             {stores.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
           </SelectContent>
         </Select>
@@ -629,7 +629,7 @@ function ExceptionsTab() {
   const [newOpen, setNewOpen] = useState(false);
   const [editException, setEditException] = useState<any>(null);
 
-  const { data, loading, refresh } = useApiList<any>('/api/temu/exceptions', { store_id: storeId, level, status });
+  const { data, loading, refresh } = useApiList<any>('/api/temu/exceptions', { store_id: storeId === 'all' ? '' : storeId, level: level === 'all' ? '' : level, status: status === 'all' ? '' : status });
 
   useEffect(() => {
     apiCall<{ stores: { id: string; name: string }[] }>('/api/temu/dashboard').then(res => {
@@ -643,21 +643,21 @@ function ExceptionsTab() {
         <Select value={storeId} onValueChange={setStoreId}>
           <SelectTrigger className="w-[160px]"><SelectValue placeholder="店铺" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部店铺</SelectItem>
+            <SelectItem value="all">全部店铺</SelectItem>
             {stores.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={level} onValueChange={setLevel}>
           <SelectTrigger className="w-[100px]"><SelectValue placeholder="等级" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部</SelectItem>
+            <SelectItem value="all">全部</SelectItem>
             <SelectItem value="P1">P1</SelectItem><SelectItem value="P2">P2</SelectItem><SelectItem value="P3">P3</SelectItem>
           </SelectContent>
         </Select>
         <Select value={status} onValueChange={setStatus}>
           <SelectTrigger className="w-[120px]"><SelectValue placeholder="状态" /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="">全部</SelectItem>
+            <SelectItem value="all">全部</SelectItem>
             <SelectItem value="pending">待处理</SelectItem><SelectItem value="processing">处理中</SelectItem><SelectItem value="closed">已关闭</SelectItem>
           </SelectContent>
         </Select>
