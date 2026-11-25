@@ -248,40 +248,52 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     // 10. 创建新的 store_products + shop_product_variants
+    // 按 product_id 去重（多个 JST SPU 可能映射到同一个产品）
     // 只为有匹配 SKU 的 SPU 创建记录，product_id 从匹配的 SKU 推导
     let createdSpus = 0;
     let createdSkus = 0;
+    const errors: string[] = [];
 
-    const spuResultsWithProduct = matchedResults.filter((r) => r.productId);
+    // 按 product_id 分组，合并同产品的 JST SPU
+    const productGroupMap = new Map<string, MatchedSpu[]>();
+    for (const r of matchedResults) {
+      if (!r.productId) continue;
+      const group = productGroupMap.get(r.productId) || [];
+      group.push(r);
+      productGroupMap.set(r.productId, group);
+    }
 
-    for (const r of spuResultsWithProduct) {
-      const spId = `sp-${id}-${r.jstSpu.spu}`
-        .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
+    for (const [productId, group] of productGroupMap) {
+      // 用第一个有 shopSpu 的 SPU 作为主 SPU 信息
+      const primarySpu = group[0];
+      const spId = `sp-${id}-${productId}`.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
       const { error: spErr } = await client.from('store_products').insert({
         id: spId,
         store_id: id,
-        product_id: r.productId,
-        platform_product_id: r.jstSpu.shopSpu,
-        shop_spu: r.jstSpu.shopSpu,         // 平台店铺款式编码 → 店铺SPU
-        listing_title: r.jstSpu.name,
+        product_id: productId,
+        platform_product_id: primarySpu.jstSpu.shopSpu,
+        shop_spu: primarySpu.jstSpu.shopSpu,
+        listing_title: primarySpu.jstSpu.name,
         listing_url: null,
-        status: r.jstSpu.enabled ? 'listed' : 'unlisted',
+        status: primarySpu.jstSpu.enabled ? 'listed' : 'unlisted',
         currency: store.currency || 'USD',
-        sale_price: r.jstSpu.salePriceMin?.toString() || null,
-        original_price: null,
+        price: primarySpu.jstSpu.salePriceMin?.toString() || null,
+        compare_at_price: null,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       });
 
       if (spErr) {
-        console.error(
-          `[JST-Sync] store_product 失败: ${spErr.message}, spu=${r.jstSpu.spu}`
-        );
+        const msg = `store_product 失败: ${spErr.message}, product_id=${productId}`;
+        console.error(`[JST-Sync] ${msg}`);
+        errors.push(msg);
         continue;
       }
       createdSpus++;
 
-      for (const mk of r.matchedSkus) {
+      // 收集该产品下所有匹配的 SKU（跨多个 JST SPU）
+      const allMatchedSkus = group.flatMap((r) => r.matchedSkus);
+      for (const mk of allMatchedSkus) {
         if (!mk.variantId) continue;
         const vId = `spv-${spId}-${mk.jstSku.shopSku}`
           .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
@@ -291,7 +303,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             id: vId,
             store_product_id: spId,
             product_variant_id: mk.variantId,
-            shop_sku: mk.jstSku.shopSku,     // 平台店铺商品编码 → 店铺SKU
+            shop_sku: mk.jstSku.shopSku,
             sale_price: mk.jstSku.shopPrice?.toString() || null,
             original_price: null,
             status: mk.jstSku.enabled ? 'listed' : 'unlisted',
@@ -300,9 +312,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           });
 
         if (vErr) {
-          console.error(
-            `[JST-Sync] variant 失败: ${vErr.message}, shopSku=${mk.jstSku.shopSku}`
-          );
+          const msg = `variant 失败: ${vErr.message}, shopSku=${mk.jstSku.shopSku}`;
+          console.error(`[JST-Sync] ${msg}`);
+          errors.push(msg);
         } else {
           createdSkus++;
         }
@@ -329,9 +341,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       unmatchedSkuList,
       createdSpus,
       createdSkus,
+      errors: errors.length > 0 ? errors : undefined,
       syncedAt: new Date().toISOString(),
       dryRun: false,
-    }, `同步完成：匹配 ${createdSpus} 个SPU、${createdSkus} 个SKU`);
+    }, errors.length > 0
+      ? `同步完成（${errors.length} 个错误）：创建 ${createdSpus} 个SPU、${createdSkus} 个SKU`
+      : `同步完成：匹配 ${createdSpus} 个SPU、${createdSkus} 个SKU`);
   } catch (e) {
     return fail((e as Error).message, 500);
   }
