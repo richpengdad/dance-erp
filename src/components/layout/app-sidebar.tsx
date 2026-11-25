@@ -51,6 +51,7 @@ const navGroups: NavGroup[] = [
     title: '发货中心',
     items: [
       { title: 'FBA 发货', href: '/fba-shipments', icon: Truck },
+      { title: 'Temu 运营', href: '/temu', icon: Store },
     ],
   },
   {
