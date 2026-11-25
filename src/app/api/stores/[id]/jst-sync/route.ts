@@ -231,30 +231,41 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       });
     }
 
-    // 9. 执行同步：先删除该店铺现有 store_products
+    // 9. 增量同步：对比现有数据，已存在保留/更新，新增创建，消失的下架
+    // 获取该店铺现有的 store_products（含 product_id）
     const { data: existingSps } = await client
       .from('store_products')
-      .select('id')
+      .select('id, product_id, status')
       .eq('store_id', id);
 
-    const existingSpIds = (existingSps || []).map(
-      (sp: { id: string }) => sp.id
-    );
-    if (existingSpIds.length > 0) {
-      await client.from('shop_product_variants')
-        .delete().in('store_product_id', existingSpIds);
-      await client.from('store_products')
-        .delete().eq('store_id', id);
+    const existingSpMap = new Map<string, { id: string; status: string }>();
+    for (const sp of (existingSps || [])) {
+      existingSpMap.set((sp as { product_id: string; id: string; status: string }).product_id,
+        { id: (sp as { id: string }).id, status: (sp as { status: string }).status });
     }
 
-    // 10. 创建新的 store_products + shop_product_variants
-    // 按 product_id 去重（多个 JST SPU 可能映射到同一个产品）
-    // 只为有匹配 SKU 的 SPU 创建记录，product_id 从匹配的 SKU 推导
-    let createdSpus = 0;
-    let createdSkus = 0;
-    const errors: string[] = [];
+    // 获取该店铺现有的所有 shop_product_variants（含 shop_sku → id 映射）
+    const { data: existingSpvs } = await client
+      .from('shop_product_variants')
+      .select('id, store_product_id, shop_sku, product_variant_id, status')
+      .in('store_product_id', existingSps?.map((sp: { id: string }) => sp.id) || ['__none__']);
 
-    // 按 product_id 分组，合并同产品的 JST SPU
+    // key: store_product_id + shop_sku → variant record
+    const existingSpvMap = new Map<string, {
+      id: string;
+      product_variant_id: string;
+      status: string;
+    }>();
+    for (const spv of (existingSpvs || [])) {
+      const r = spv as { id: string; store_product_id: string; shop_sku: string; product_variant_id: string; status: string };
+      existingSpvMap.set(`${r.store_product_id}::${r.shop_sku}`, {
+        id: r.id,
+        product_variant_id: r.product_variant_id,
+        status: r.status,
+      });
+    }
+
+    // 10. 按产品分组，合并同产品的 JST SPU
     const productGroupMap = new Map<string, MatchedSpu[]>();
     for (const r of matchedResults) {
       if (!r.productId) continue;
@@ -263,43 +274,127 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       productGroupMap.set(r.productId, group);
     }
 
+    let createdSpus = 0;
+    let updatedSpus = 0;
+    let delistedSpus = 0;
+    let createdSkus = 0;
+    let updatedSkus = 0;
+    let delistedSkus = 0;
+    const errors: string[] = [];
+    const nowIso = new Date().toISOString();
+
+    // 11. 处理 API 返回的产品：新建或更新
+    const apiProductIds = new Set<string>(productGroupMap.keys());
+
     for (const [productId, group] of productGroupMap) {
-      // 用第一个有 shopSpu 的 SPU 作为主 SPU 信息
       const primarySpu = group[0];
-      const spId = `sp-${id}-${productId}`.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
-      const { error: spErr } = await client.from('store_products').insert({
-        id: spId,
-        store_id: id,
-        product_id: productId,
-        platform_product_id: primarySpu.jstSpu.shopSpu,
-        shop_spu: primarySpu.jstSpu.shopSpu,
-        listing_title: primarySpu.jstSpu.name,
-        listing_url: null,
-        status: primarySpu.jstSpu.enabled ? 'listed' : 'unlisted',
-        currency: store.currency || 'USD',
-        price: primarySpu.jstSpu.salePriceMin?.toString() || null,
-        compare_at_price: null,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
+      const existing = existingSpMap.get(productId);
 
-      if (spErr) {
-        const msg = `store_product 失败: ${spErr.message}, product_id=${productId}`;
-        console.error(`[JST-Sync] ${msg}`);
-        errors.push(msg);
-        continue;
-      }
-      createdSpus++;
+      if (existing) {
+        // 已存在 → 更新（标题、价格、状态、shop_spu 等）
+        const { error: upErr } = await client.from('store_products').update({
+          shop_spu: primarySpu.jstSpu.shopSpu,
+          platform_product_id: primarySpu.jstSpu.shopSpu,
+          listing_title: primarySpu.jstSpu.name,
+          status: primarySpu.jstSpu.enabled ? 'listed' : 'unlisted',
+          price: primarySpu.jstSpu.salePriceMin?.toString() || null,
+          updated_at: nowIso,
+          last_sync_at: nowIso,
+        }).eq('id', existing.id);
 
-      // 收集该产品下所有匹配的 SKU（跨多个 JST SPU）
-      const allMatchedSkus = group.flatMap((r) => r.matchedSkus);
-      for (const mk of allMatchedSkus) {
-        if (!mk.variantId) continue;
-        const vId = `spv-${spId}-${mk.jstSku.shopSku}`
-          .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
-        const { error: vErr } = await client
-          .from('shop_product_variants')
-          .insert({
+        if (upErr) {
+          errors.push(`更新 store_product 失败: ${upErr.message}, product_id=${productId}`);
+        } else {
+          updatedSpus++;
+        }
+
+        // 处理该产品下的 SKU：新建或更新
+        const allMatchedSkus = group.flatMap((r) => r.matchedSkus).filter((mk) => mk.variantId);
+        const apiShopSkus = new Set(allMatchedSkus.map((mk) => mk.jstSku.shopSku));
+
+        for (const mk of allMatchedSkus) {
+          const key = `${existing.id}::${mk.jstSku.shopSku}`;
+          const existingSpv = existingSpvMap.get(key);
+          if (existingSpv) {
+            // 已存在 → 更新
+            const { error: vUpErr } = await client.from('shop_product_variants').update({
+              product_variant_id: mk.variantId,
+              sale_price: mk.jstSku.shopPrice?.toString() || null,
+              status: mk.jstSku.enabled ? 'listed' : 'unlisted',
+              updated_at: nowIso,
+            }).eq('id', existingSpv.id);
+
+            if (vUpErr) {
+              errors.push(`更新 variant 失败: ${vUpErr.message}, shopSku=${mk.jstSku.shopSku}`);
+            } else {
+              updatedSkus++;
+            }
+          } else {
+            // 新 SKU → 创建
+            const vId = `spv-${existing.id}-${mk.jstSku.shopSku}`
+              .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
+            const { error: vErr } = await client.from('shop_product_variants').insert({
+              id: vId,
+              store_product_id: existing.id,
+              product_variant_id: mk.variantId,
+              shop_sku: mk.jstSku.shopSku,
+              sale_price: mk.jstSku.shopPrice?.toString() || null,
+              status: mk.jstSku.enabled ? 'listed' : 'unlisted',
+              created_at: nowIso,
+              updated_at: nowIso,
+            });
+            if (vErr) {
+              errors.push(`创建 variant 失败: ${vErr.message}, shopSku=${mk.jstSku.shopSku}`);
+            } else {
+              createdSkus++;
+            }
+          }
+        }
+
+        // 该产品下 API 不再有的 SKU → 下架
+        for (const [key, spv] of existingSpvMap.entries()) {
+          if (!key.startsWith(`${existing.id}::`)) continue;
+          const shopSku = key.split('::')[1];
+          if (!apiShopSkus.has(shopSku) && spv.status === 'listed') {
+            await client.from('shop_product_variants').update({
+              status: 'unlisted',
+              updated_at: nowIso,
+            }).eq('id', spv.id);
+            delistedSkus++;
+          }
+        }
+      } else {
+        // 不存在 → 新建
+        const spId = `sp-${id}-${productId}`.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
+        const { error: spErr } = await client.from('store_products').insert({
+          id: spId,
+          store_id: id,
+          product_id: productId,
+          platform_product_id: primarySpu.jstSpu.shopSpu,
+          shop_spu: primarySpu.jstSpu.shopSpu,
+          listing_title: primarySpu.jstSpu.name,
+          listing_url: null,
+          status: primarySpu.jstSpu.enabled ? 'listed' : 'unlisted',
+          currency: store.currency || 'USD',
+          price: primarySpu.jstSpu.salePriceMin?.toString() || null,
+          compare_at_price: null,
+          last_sync_at: nowIso,
+          created_at: nowIso,
+          updated_at: nowIso,
+        });
+
+        if (spErr) {
+          errors.push(`创建 store_product 失败: ${spErr.message}, product_id=${productId}`);
+          continue;
+        }
+        createdSpus++;
+
+        // 创建该产品下的 SKU
+        const allMatchedSkus = group.flatMap((r) => r.matchedSkus).filter((mk) => mk.variantId);
+        for (const mk of allMatchedSkus) {
+          const vId = `spv-${spId}-${mk.jstSku.shopSku}`
+            .replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
+          const { error: vErr } = await client.from('shop_product_variants').insert({
             id: vId,
             store_product_id: spId,
             product_variant_id: mk.variantId,
@@ -307,25 +402,34 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             sale_price: mk.jstSku.shopPrice?.toString() || null,
             original_price: null,
             status: mk.jstSku.enabled ? 'listed' : 'unlisted',
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
+            created_at: nowIso,
+            updated_at: nowIso,
           });
-
-        if (vErr) {
-          const msg = `variant 失败: ${vErr.message}, shopSku=${mk.jstSku.shopSku}`;
-          console.error(`[JST-Sync] ${msg}`);
-          errors.push(msg);
-        } else {
-          createdSkus++;
+          if (vErr) {
+            errors.push(`创建 variant 失败: ${vErr.message}, shopSku=${mk.jstSku.shopSku}`);
+          } else {
+            createdSkus++;
+          }
         }
       }
     }
 
-    // 11. 更新店铺 link_mode
+    // 12. 处理 API 中不再有但 DB 中仍在上架的产品 → 下架
+    for (const [productId, existing] of existingSpMap.entries()) {
+      if (!apiProductIds.has(productId) && existing.status === 'listed') {
+        await client.from('store_products').update({
+          status: 'unlisted',
+          updated_at: nowIso,
+        }).eq('id', existing.id);
+        delistedSpus++;
+      }
+    }
+
+    // 13. 更新店铺 link_mode
     await client.from('stores').update({
       link_mode: 'jushuitan',
-      jst_synced_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
+      jst_synced_at: nowIso,
+      updated_at: nowIso,
     }).eq('id', id);
 
     return ok({
@@ -340,13 +444,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       unmatchedSpuList,
       unmatchedSkuList,
       createdSpus,
+      updatedSpus,
+      delistedSpus,
       createdSkus,
+      updatedSkus,
+      delistedSkus,
       errors: errors.length > 0 ? errors : undefined,
-      syncedAt: new Date().toISOString(),
+      syncedAt: nowIso,
       dryRun: false,
-    }, errors.length > 0
-      ? `同步完成（${errors.length} 个错误）：创建 ${createdSpus} 个SPU、${createdSkus} 个SKU`
-      : `同步完成：匹配 ${createdSpus} 个SPU、${createdSkus} 个SKU`);
+    }, `同步完成：新增SPU ${createdSpus}、更新 ${updatedSpus}、下架 ${delistedSpus}；新增SKU ${createdSkus}、更新 ${updatedSkus}、下架 ${delistedSkus}`);
   } catch (e) {
     return fail((e as Error).message, 500);
   }
