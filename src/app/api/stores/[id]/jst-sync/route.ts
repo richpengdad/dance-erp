@@ -10,6 +10,12 @@ import { getMidPlatformToken } from '@/lib/mid-platform-auth';
 
 const MID_API_BASE = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
 
+/** 安全格式化价格为字符串，过滤 Infinity/NaN/非数字 */
+function safePrice(v: number | null | undefined): string | null {
+  if (v == null || !isFinite(v) || isNaN(v)) return null;
+  return String(v);
+}
+
 interface JstSku {
   sku: string;              // 线上商品编码 → 匹配 product_variants.sku
   shopSku: string;          // 平台店铺商品编码 → 店铺SKU (shop_sku)
@@ -121,6 +127,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // 3. 调用数据中台封装的聚水潭产品接口
     const jstSpus = await fetchJstProducts(store.jst_shop_id, token);
 
+
     if (jstSpus.length === 0) {
       return ok({
         storeName: store.name,
@@ -162,7 +169,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           .in('sku', batch);
 
         if (batchErr) {
-          console.error('[jst-sync] SKU匹配查询失败 batch', i, batchErr.message);
         }
         for (const v of (batchVariants || [])) {
           const row = v as { id: string; sku: string; product_id: string };
@@ -285,7 +291,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const shopSpu = firstFlat.jstSpu.shopSpu;
       const listingName = productInfo?.name || firstFlat.jstSpu.name;
       const enabled = firstFlat.jstSpu.enabled;
-      const salePriceMin = Math.min(...flatSkus.map((f) => f.jstSku.shopPrice).filter((p): p is number => p != null));
+      const salePriceMinRaw = Math.min(...flatSkus.map((f) => f.jstSku.shopPrice).filter((p): p is number => p != null && isFinite(p)));
+      const salePriceMin = isFinite(salePriceMinRaw) ? salePriceMinRaw : null;
       const existing = existingSpMap.get(productId);
 
       if (existing) {
@@ -294,7 +301,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           platform_product_id: shopSpu,
           listing_title: listingName,
           status: enabled ? 'listed' : 'unlisted',
-          price: flatSkus.length > 0 ? String(salePriceMin) : null,
+          price: salePriceMin != null ? String(salePriceMin) : null,
           updated_at: nowIso,
           last_sync_at: nowIso,
         }).eq('id', existing.id);
@@ -311,7 +318,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           if (existingSpv) {
             const { error: vUpErr } = await client.from('shop_product_variants').update({
               product_variant_id: variantId,
-              sale_price: f.jstSku.shopPrice?.toString() || null,
+              sale_price: safePrice(f.jstSku.shopPrice),
               status: f.jstSku.enabled ? 'listed' : 'unlisted',
               updated_at: nowIso,
             }).eq('id', existingSpv.id);
@@ -321,7 +328,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             const vId = `spv-${existing.id}-${f.jstSku.shopSku}`.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
             const { error: vErr } = await client.from('shop_product_variants').insert({
               id: vId, store_product_id: existing.id, product_variant_id: variantId,
-              shop_sku: f.jstSku.shopSku, sale_price: f.jstSku.shopPrice?.toString() || null,
+              shop_sku: f.jstSku.shopSku, sale_price: safePrice(f.jstSku.shopPrice),
               status: f.jstSku.enabled ? 'listed' : 'unlisted', created_at: nowIso, updated_at: nowIso,
             });
             if (vErr) { errors.push(`创建 variant 失败: ${vErr.message}, shopSku=${f.jstSku.shopSku}`); }
@@ -343,7 +350,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           listing_title: listingName, listing_url: null,
           status: enabled ? 'listed' : 'unlisted',
           currency: store.currency || 'USD',
-          price: flatSkus.length > 0 ? String(salePriceMin) : null,
+          price: salePriceMin != null ? String(salePriceMin) : null,
           compare_at_price: null, last_sync_at: nowIso, created_at: nowIso, updated_at: nowIso,
         }).select('id').single();
         if (spErr) { errors.push(`创建 store_product 失败: ${spErr.message}, product_id=${productId}`); continue; }
@@ -355,7 +362,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           if (!variantId) continue;
           const { error: vErr } = await client.from('shop_product_variants').insert({
             store_product_id: spId, product_variant_id: variantId,
-            shop_sku: f.jstSku.shopSku, sale_price: f.jstSku.shopPrice?.toString() || null,
+            shop_sku: f.jstSku.shopSku, sale_price: safePrice(f.jstSku.shopPrice),
             original_price: null, status: f.jstSku.enabled ? 'listed' : 'unlisted',
             created_at: nowIso, updated_at: nowIso,
           });
@@ -379,9 +386,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }).eq('id', id);
 
     return ok({
-      storeName: store.name,
-      jstShopId: store.jst_shop_id,
-      totalSpus: jstSpus.length,
       totalSkus,
       matchedSpus: matchedSpuCount,
       unmatchedSpus: unmatchedSpuList.length,
