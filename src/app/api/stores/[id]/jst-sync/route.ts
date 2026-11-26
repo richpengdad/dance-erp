@@ -304,7 +304,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
         const apiShopSkus = new Set(flatSkus.map((f) => f.jstSku.shopSku));
         for (const f of flatSkus) {
-          const variantId = variantMap.get(f.jstSku.sku)?.id;
+          const variantId = variantMap.get((f.jstSku.sku || '').trim())?.id;
           if (!variantId) continue;
           const key = `${existing.id}::${f.jstSku.shopSku}`;
           const existingSpv = existingSpvMap.get(key);
@@ -337,25 +337,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           }
         }
       } else {
-        const spId = `sp-${id}-${productId}`.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
-        const { error: spErr } = await client.from('store_products').insert({
-          id: spId, store_id: id, product_id: productId,
+        const { data: newSp, error: spErr } = await client.from('store_products').insert({
+          store_id: id, product_id: productId,
           platform_product_id: shopSpu, shop_spu: shopSpu,
           listing_title: listingName, listing_url: null,
           status: enabled ? 'listed' : 'unlisted',
           currency: store.currency || 'USD',
           price: flatSkus.length > 0 ? String(salePriceMin) : null,
           compare_at_price: null, last_sync_at: nowIso, created_at: nowIso, updated_at: nowIso,
-        });
+        }).select('id').single();
         if (spErr) { errors.push(`创建 store_product 失败: ${spErr.message}, product_id=${productId}`); continue; }
         createdSpus++;
+        const spId = newSp.id;
 
         for (const f of flatSkus) {
-          const variantId = variantMap.get(f.jstSku.sku)?.id;
+          const variantId = variantMap.get((f.jstSku.sku || '').trim())?.id;
           if (!variantId) continue;
-          const vId = `spv-${spId}-${f.jstSku.shopSku}`.replace(/[^a-zA-Z0-9-]/g, '').slice(0, 36);
           const { error: vErr } = await client.from('shop_product_variants').insert({
-            id: vId, store_product_id: spId, product_variant_id: variantId,
+            store_product_id: spId, product_variant_id: variantId,
             shop_sku: f.jstSku.shopSku, sale_price: f.jstSku.shopPrice?.toString() || null,
             original_price: null, status: f.jstSku.enabled ? 'listed' : 'unlisted',
             created_at: nowIso, updated_at: nowIso,
