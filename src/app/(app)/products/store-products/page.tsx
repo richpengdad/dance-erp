@@ -1356,7 +1356,7 @@ export default function StoreProductsPage() {
                   </div>
                 )}
               </div>
-              {jstResult.unmatchedSpuList.length > 0 && (
+              {jstResult.unmatchedSpuList?.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-sm font-medium text-red-600">未匹配SPU ({jstResult.unmatchedSpuList.length})</p>
                   <div className="max-h-40 overflow-auto rounded-lg border">
@@ -1431,7 +1431,7 @@ export default function StoreProductsPage() {
                   <strong>注意：</strong>该店铺当前为手动模式，同步后将<strong>替换</strong>该店铺所有现有店铺产品数据，且切换为聚水潭模式（SPU/SKU不可手动编辑）。
                 </div>
               )}
-              {jstPreview.unmatchedSpuList.length > 0 && (
+              {jstPreview.unmatchedSpuList?.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-sm font-medium text-red-600">未匹配SPU ({jstPreview.unmatchedSpuList.length})</p>
                   <div className="max-h-32 overflow-auto rounded-lg border">
