@@ -25,7 +25,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const segments = pathname.split('/').filter(Boolean);
     if (segments[0] === 'fba-shipments' && segments.length > 1) {
-      fetch(`/api/fba-shipments/${segments[1]}`)
+      fetch(`/api/fba-shipments/${segments[1]}`, { credentials: 'same-origin' })
         .then(res => res.json())
         .then(res => {
           if (res.success && res.data) {

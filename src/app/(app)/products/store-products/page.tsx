@@ -389,7 +389,7 @@ export default function StoreProductsPage() {
       const formData = new FormData();
       formData.append('shopId', importStoreId);
       formData.append('file', importFile);
-      const res = await fetch('/api/store-products/import', { method: 'POST', body: formData });
+      const res = await fetch('/api/store-products/import', { method: 'POST', body: formData, credentials: 'same-origin' });
       const json = await res.json();
       if (json.success) {
         setImportResult(json.data);

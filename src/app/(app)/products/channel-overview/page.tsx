@@ -163,7 +163,7 @@ export default function ChannelOverviewPage() {
       if (status) query.set('status', status);
       if (brandId) query.set('brand_id', brandId);
 
-      const res = await fetch(`/api/products/channel-overview?${query.toString()}`, { headers });
+      const res = await fetch(`/api/products/channel-overview?${query.toString()}`, { headers, credentials: 'same-origin' });
       const json: ApiResponse<{ list: OverviewItem[]; total: number; page: number; pageSize: number }> = await res.json();
       if (json.success && json.data) {
         setList(json.data.list);
@@ -199,7 +199,7 @@ export default function ChannelOverviewPage() {
     try {
       const query = new URLSearchParams();
       query.set('base_currency', baseCurrency);
-      const res = await fetch(`/api/products/${item.id}/channels?${query.toString()}`, { headers });
+      const res = await fetch(`/api/products/${item.id}/channels?${query.toString()}`, { headers, credentials: 'same-origin' });
       const json: ApiResponse<{
         product: ProductDetail;
         channels: ChannelDetail[];

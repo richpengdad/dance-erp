@@ -104,8 +104,13 @@ export function AppSidebar() {
 
   const fetchSummary = useCallback(async () => {
     try {
-      const userId = typeof window !== 'undefined' ? localStorage.getItem('erp_user_id') || '' : '';
+      const stored = localStorage.getItem('erp_user');
+      let userId = '';
+      if (stored) {
+        try { userId = JSON.parse(stored).user?.id || ''; } catch { /* ignore */ }
+      }
       const res = await fetch('/api/workbench/summary', {
+        credentials: 'same-origin',
         headers: userId ? { 'x-user-id': userId } : {},
       });
       if (res.ok) {
@@ -163,7 +168,7 @@ export function AppSidebar() {
 
   const handleLogout = async () => {
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
     } finally {
       localStorage.removeItem('erp_user');
       localStorage.removeItem('erp_logged_in');

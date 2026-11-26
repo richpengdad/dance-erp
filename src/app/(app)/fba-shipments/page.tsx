@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Truck, Plus, Upload, FileDown, Eye, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { useApiList, apiCall } from '@/hooks/use-api';
+import { useApiList, apiCall, getUserIdFromStorage } from '@/hooks/use-api';
 import { DataTable, Th, Td } from '@/components/layout/data-table';
 import type { FbaShipment, Store } from '@/lib/types';
 
@@ -50,7 +50,7 @@ export default function FbaShipmentsPage() {
     formData.append('shopId', selectedStore);
     formData.append('planName', planName);
     formData.append('file', file);
-    const userId = typeof window !== 'undefined' ? localStorage.getItem('erp_user_id') || '' : '';
+    const userId = typeof window !== 'undefined' ? getUserIdFromStorage() || '' : '';
     if (userId) formData.append('createdBy', userId);
 
     try {
@@ -58,6 +58,7 @@ export default function FbaShipmentsPage() {
         method: 'POST',
         headers: { 'x-user-id': userId },
         body: formData,
+        credentials: 'same-origin',
       });
       const result = await response.json();
       setCreating(false);

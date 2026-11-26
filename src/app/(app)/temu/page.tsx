@@ -591,7 +591,7 @@ function ImportDialog({ open, onClose, endpoint, title }: { open: boolean; onClo
     setLoading(true);
     const fd = new FormData();
     fd.append('file', file);
-    const res = await fetch(endpoint, { method: 'POST', body: fd });
+    const res = await fetch(endpoint, { method: 'POST', body: fd, credentials: 'same-origin' });
     const json = await res.json();
     setResult(json);
     setLoading(false);

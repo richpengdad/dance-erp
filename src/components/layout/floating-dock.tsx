@@ -18,7 +18,15 @@ export function FloatingDock() {
 
   const fetchSummary = useCallback(async () => {
     try {
-      const res = await fetch('/api/workbench/summary');
+      const stored = typeof window !== 'undefined' ? localStorage.getItem('erp_user') : null;
+      let userId = '';
+      if (stored) {
+        try { userId = JSON.parse(stored).user?.id || ''; } catch { /* ignore */ }
+      }
+      const res = await fetch('/api/workbench/summary', {
+        credentials: 'same-origin',
+        headers: userId ? { 'x-user-id': userId } : {},
+      });
       if (res.ok) {
         const json = await res.json();
         if (json.success) {

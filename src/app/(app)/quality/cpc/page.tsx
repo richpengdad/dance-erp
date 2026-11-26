@@ -140,7 +140,7 @@ export default function CpcCertificatesPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const res = await fetch('/api/upload', { method: 'POST', body: formData });
+      const res = await fetch('/api/upload', { method: 'POST', body: formData, credentials: 'same-origin' });
       const json = await res.json();
       if (json.success && json.data) {
         setForm(f => ({ ...f, attachment_url: json.data.url, attachment_name: file.name }));

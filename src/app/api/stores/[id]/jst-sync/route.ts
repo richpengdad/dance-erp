@@ -1,6 +1,8 @@
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
 import { getMidPlatformToken } from '@/lib/mid-platform-auth';
+import { getCurrentUserId } from '@/lib/auth';
+import type { NextRequest } from 'next/server';
 
 const MID_API_BASE = process.env.MID_PLATFORM_URL || 'https://saas.203erp.com';
 
@@ -51,6 +53,9 @@ async function fetchJstProducts(shopId: string, token: string): Promise<JstSpu[]
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const userId = getCurrentUserId(request as NextRequest);
+    if (!userId) return fail('未登录', 401);
+
     const client = getSupabaseClient();
     const { id } = await params;
     const body = await request.json().catch(() => ({}));
@@ -259,10 +264,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const userId = getCurrentUserId(request as NextRequest);
+    if (!userId) return fail('未登录', 401);
+
     const client = getSupabaseClient();
     const { id } = await params;
     const { error } = await client.from('stores').update({

@@ -28,6 +28,7 @@ export function useApiList<T>(
         }
       }
       const res = await fetch(`${endpoint}?${query.toString()}`, {
+        credentials: 'same-origin',
         headers: (() => {
           const h: Record<string, string> = {};
           const uid = getUserIdFromStorage();
@@ -76,7 +77,7 @@ export async function apiCall<T = unknown>(
   body?: unknown
 ): Promise<ApiResponse<T>> {
   try {
-    const options: RequestInit = { method, headers: {} };
+    const options: RequestInit = { method, headers: {}, credentials: 'same-origin' };
     const userId = getUserIdFromStorage();
     if (userId) {
       (options.headers as Record<string, string>)['x-user-id'] = userId;
