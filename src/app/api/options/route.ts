@@ -39,34 +39,44 @@ export async function GET(request: NextRequest) {
       client.from('roles').select('id, name, code, is_active').eq('is_active', true).order('name'),
     ]);
 
-    // Stores query: try with nested company relation first, fall back to flat query
-    // (PostgREST may not support nested selects in some configurations)
+    // Stores query: progressive degradation for environments with missing columns
     let stores: any[] = [];
-    const storesNestedRes = await client
-      .from('stores')
-      .select('id, name, company_id, status, currency, jst_shop_id, link_mode, jst_synced_at, company:companies(id, name, code)')
-      .order('name');
+    const storeCols = 'id, name, company_id, status, currency, jst_shop_id, link_mode, jst_synced_at';
 
-    if (storesNestedRes.error) {
-      // Fallback: query without nested relation
-      const storesFlatRes = await client
-        .from('stores')
-        .select('id, name, company_id, status, currency, jst_shop_id, link_mode, jst_synced_at')
-        .order('name');
-      if (!storesFlatRes.error) {
-        stores = storesFlatRes.data || [];
-        // Enrich with company names from companiesRes
-        const companyMap: Record<string, { id: string; name: string; code: string }> = {};
-        for (const c of (companiesRes.data || [])) {
-          companyMap[c.id] = c;
-        }
-        stores = stores.map((s: any) => ({
-          ...s,
-          company: companyMap[s.company_id] || null,
-        }));
-      }
+    // Attempt 1: full columns with nested company relation
+    const r1 = await client.from('stores').select(`${storeCols}, company:companies(id, name, code)`).order('name');
+    if (!r1.error && r1.data) {
+      stores = r1.data;
     } else {
-      stores = storesNestedRes.data || [];
+      // Attempt 2: full columns without nested relation
+      const r2 = await client.from('stores').select(storeCols).order('name');
+      if (!r2.error && r2.data) {
+        stores = r2.data;
+      } else {
+        // Attempt 3: essential columns only (guaranteed to exist)
+        const r3 = await client.from('stores').select('id, name, company_id, status, currency').order('name');
+        if (!r3.error && r3.data) {
+          stores = r3.data;
+        } else {
+          // Attempt 4: bare minimum
+          const r4 = await client.from('stores').select('id, name').order('name');
+          if (!r4.error && r4.data) {
+            stores = r4.data;
+          }
+        }
+      }
+    }
+
+    // Enrich stores with company info if not already present (flat query fallback)
+    if (stores.length > 0 && !stores[0].company) {
+      const companyMap: Record<string, { id: string; name: string; code: string }> = {};
+      for (const c of (companiesRes.data || [])) {
+        companyMap[c.id] = c;
+      }
+      stores = stores.map((s: any) => ({
+        ...s,
+        company: companyMap[s.company_id] || null,
+      }));
     }
 
     // Filter stores by user permissions: admin sees all, non-admin sees only assigned stores
