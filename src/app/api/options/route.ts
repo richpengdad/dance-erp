@@ -1,34 +1,15 @@
 import { NextRequest } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
-import { getCurrentUserId, isAdminUser } from '@/lib/auth';
 
-export async function GET(request: NextRequest) {
+export async function GET(_request: NextRequest) {
   try {
     const client = getSupabaseClient();
 
-    // Determine user's store permissions (best-effort, never block the entire API)
-    const userId = getCurrentUserId(request);
-    const isAdmin = isAdminUser(userId);
-    let userStoreIds: string[] | null = null; // null = admin (all stores)
-    if (!isAdmin) {
-      if (userId) {
-        try {
-          const { data: usData, error: usErr } = await client
-            .from('user_stores')
-            .select('store_id')
-            .eq('user_id', userId);
-          if (!usErr && usData) {
-            userStoreIds = usData.map((r: { store_id: string }) => r.store_id);
-          }
-        } catch {
-          // If user_stores query fails, fall back to showing all stores
-        }
-      } else {
-        // Not logged in - will be filtered to empty, but other data still returned
-        userStoreIds = [];
-      }
-    }
+    // Note: stores are NOT filtered by user permissions here.
+    // The store selector is just for picking a store; actual permission
+    // checks happen in each API's create/update handlers (requireStoreAccess).
+    // This avoids empty store dropdowns when auth state is uncertain.
 
     // Query basic options in parallel (non-nested, PostgREST-safe)
     const [companiesRes, brandsRes, platformsRes, currenciesRes, rolesRes] = await Promise.all([
@@ -77,11 +58,6 @@ export async function GET(request: NextRequest) {
         ...s,
         company: companyMap[s.company_id] || null,
       }));
-    }
-
-    // Filter stores by user permissions: admin sees all, non-admin sees only assigned stores
-    if (!isAdmin && userStoreIds !== null) {
-      stores = stores.filter((s: { id: string }) => userStoreIds.includes(s.id));
     }
 
     return ok({
