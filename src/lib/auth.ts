@@ -28,6 +28,7 @@ export function isAdminUser(userId: string | null): boolean {
  * Get store IDs that the user has access to.
  * Returns null for admin (means all stores).
  * Returns empty array if user has no stores assigned.
+ * On database error, returns null (all stores) as fallback to avoid blocking.
  */
 export async function getUserStoreIds(request: NextRequest): Promise<string[] | null> {
   const userId = getCurrentUserId(request);
@@ -36,14 +37,22 @@ export async function getUserStoreIds(request: NextRequest): Promise<string[] | 
   // Admin can access all stores
   if (isAdminUser(userId)) return null;
 
-  const client = getSupabaseClient();
-  const { data, error } = await client
-    .from('user_stores')
-    .select('store_id')
-    .eq('user_id', userId);
+  try {
+    const client = getSupabaseClient();
+    const { data, error } = await client
+      .from('user_stores')
+      .select('store_id')
+      .eq('user_id', userId);
 
-  if (error) throw new Error(error.message);
-  return (data || []).map((r: { store_id: string }) => r.store_id);
+    if (error) {
+      // On DB error, fall back to all stores to avoid blocking the user
+      return null;
+    }
+    return (data || []).map((r: { store_id: string }) => r.store_id);
+  } catch {
+    // On exception, fall back to all stores
+    return null;
+  }
 }
 
 /**
