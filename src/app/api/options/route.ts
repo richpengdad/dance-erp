@@ -1,10 +1,16 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
+import { getCurrentUserId, isAdminUser, getUserStoreIds } from '@/lib/auth';
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const client = getSupabaseClient();
+
+    // Get user info for store filtering
+    const userId = getCurrentUserId(request);
+    const isAdmin = isAdminUser(userId);
+    const userStoreIds = await getUserStoreIds(request);
 
     const [companiesRes, brandsRes, platformsRes, currenciesRes, rolesRes, storesRes] = await Promise.all([
       client.from('companies').select('id, name, code, is_active').eq('is_active', true).order('name'),
@@ -22,13 +28,19 @@ export async function GET() {
     if (rolesRes.error) throw new Error(rolesRes.error.message);
     if (storesRes.error) throw new Error(storesRes.error.message);
 
+    // Filter stores by user permissions: admin sees all, non-admin sees only assigned stores
+    let stores = storesRes.data || [];
+    if (!isAdmin && userStoreIds !== null) {
+      stores = stores.filter((s: { id: string }) => userStoreIds.includes(s.id));
+    }
+
     return ok({
       companies: companiesRes.data || [],
       brands: brandsRes.data || [],
       platforms: platformsRes.data || [],
       currencies: currenciesRes.data || [],
       roles: rolesRes.data || [],
-      stores: storesRes.data || [],
+      stores,
     });
   } catch (e) {
     return fail((e as Error).message, 500);
