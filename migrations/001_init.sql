@@ -492,9 +492,9 @@ INSERT INTO roles (id, name, code, company_id, data_scope, description, is_activ
 VALUES ('r-admin', '超级管理员', 'super_admin', NULL, 'all', '系统超级管理员', true)
 ON CONFLICT (code) DO NOTHING;
 
--- 默认用户
-INSERT INTO sys_users (id, username, email, display_name, is_active)
-VALUES ('u-admin', 'admin', 'admin@example.com', '超级管理员', true)
+-- 默认用户（密码: DanceERP2024!）
+INSERT INTO sys_users (id, username, email, display_name, is_active, password_hash)
+VALUES ('u-admin', 'admin', 'admin@example.com', '超级管理员', true, '$2b$10$Rm6LmGl5EVhuihfdLCH2U.n3p5E8CuNATdzsjDWyL4PsdBFJI2cB.')
 ON CONFLICT (username) DO NOTHING;
 
 INSERT INTO user_roles (user_id, role_id)

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseClient } from '@/storage/database/supabase-client';
 import { ok, fail } from '@/lib/api';
-import { verifyPassword } from '@/lib/password';
+import { verifyPassword, hashPassword } from '@/lib/password';
 
 export async function POST(request: Request) {
   try {
@@ -24,10 +24,19 @@ export async function POST(request: Request) {
     if (!user) return fail('登陆名或密码错误', 401);
     if (!user.is_active) return fail('账号已停用，请联系管理员', 403);
 
-    // Verify password using bcrypt
-    const isMatch = await verifyPassword(password, user.password_hash);
-    if (!isMatch) {
+    // Verify password (supports bcrypt + legacy plaintext)
+    const { valid, needsUpgrade } = await verifyPassword(password, user.password_hash);
+    if (!valid) {
       return fail('登陆名或密码错误', 401);
+    }
+
+    // Auto-upgrade plaintext password to bcrypt
+    if (needsUpgrade) {
+      const newHash = await hashPassword(password);
+      await client
+        .from('sys_users')
+        .update({ password_hash: newHash })
+        .eq('id', user.id);
     }
 
     // Update last login time

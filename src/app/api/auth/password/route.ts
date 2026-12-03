@@ -45,7 +45,7 @@ export async function POST(request: NextRequest) {
     if (!user) return fail('用户不存在', 404);
 
     // Verify old password
-    const isMatch = await verifyPassword(old_password, user.password_hash);
+    const { valid: isMatch } = await verifyPassword(old_password, user.password_hash);
     if (!isMatch) {
       return fail('原密码不正确', 400);
     }

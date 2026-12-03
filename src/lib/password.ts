@@ -10,15 +10,29 @@ export async function hashPassword(plain: string): Promise<string> {
 /**
  * 校验明文密码与哈希是否匹配
  * - 空 hash 一律拒绝
- * - 非 bcrypt 格式（历史明文/hashed_ 前缀）一律拒绝
+ * - bcrypt 格式 ($2a/$2b/$2y) 使用 bcrypt.compare
+ * - 非 bcrypt 格式（历史明文）做明文比对，兼容旧数据
+ * 返回 { valid, needsUpgrade } —— needsUpgrade=true 表示密码是明文需要升级
  */
 export async function verifyPassword(
   plain: string,
   hash: string | null | undefined
-): Promise<boolean> {
-  if (!hash) return false;
-  if (!hash.startsWith('$2')) return false; // 历史明文/hashed_ 数据拒绝
-  return bcrypt.compare(plain, hash);
+): Promise<{ valid: boolean; needsUpgrade: boolean }> {
+  if (!hash) return { valid: false, needsUpgrade: false };
+
+  // bcrypt 格式
+  if (hash.startsWith('$2a$') || hash.startsWith('$2b$') || hash.startsWith('$2y$')) {
+    const match = await bcrypt.compare(plain, hash);
+    return { valid: match, needsUpgrade: false };
+  }
+
+  // 历史明文密码（含 hashed_ 前缀的旧格式）
+  const storedPlain = hash.startsWith('hashed_') ? hash.slice(7) : hash;
+  if (plain === storedPlain) {
+    return { valid: true, needsUpgrade: true };
+  }
+
+  return { valid: false, needsUpgrade: false };
 }
 
 /**
